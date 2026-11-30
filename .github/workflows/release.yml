@@ -10,7 +10,7 @@ on:
       version: 
         type: string
         required: false
-        description: "Version number e.g., 4.2.0"
+        description: "Version number, e.g., 4.2.0"
   schedule:
     - cron: 0 0 * * *
 
@@ -146,7 +146,7 @@ jobs:
 
   build-darwin:
     needs: [release-info]
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
     - name: Checkout
       uses: actions/checkout@v6
