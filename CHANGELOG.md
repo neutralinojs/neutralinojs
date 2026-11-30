@@ -6,6 +6,8 @@ rename `Unreleased` topic with the new version tag. Finally, create a new `Unrel
 
 ## Unreleased
 
+## v6.11.0
+
 ### Config: fallback modes
 By default, Neutralinojs apps show an error message and stop the process on mode failures (e.g., if Chrome isn't installed but the app has launched with the chrome mode or if WebView2 (on Windows) isn't installed but the app has launched with the window mode). Now the framework offers the `tryFallbackModes` boolean config option to activate fallback modes. If this setting is set to `true` and the app has launched in window mode, it will try launching the app in window, chrome, and browser modes respectively on failures.
 
