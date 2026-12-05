@@ -1262,8 +1262,45 @@ public:
             static HMENU menuRef;
             static std::vector<HMENU> menuRefs;
             switch (msg) {
+            case WM_NCCALCSIZE: {
+              if (!hasBorderlessResizeFrame(hwnd)) {
+                return DefWindowProc(hwnd, msg, wp, lp);
+              }
+              auto &client = wp ? reinterpret_cast<NCCALCSIZE_PARAMS *>(lp)->rgrc[0]
+                                : *reinterpret_cast<RECT *>(lp);
+              const auto top = client.top;
+              DefWindowProc(hwnd, msg, wp, lp);
+              // Keep the native side and bottom resize borders, but let the
+              // WebView fill the top edge that Windows would otherwise draw.
+              client.top = top;
+              return 0;
+            }
+            case WM_NCHITTEST: {
+              const auto hit = DefWindowProc(hwnd, msg, wp, lp);
+              if (!hasBorderlessResizeFrame(hwnd)) {
+                return hit;
+              }
+              RECT frame;
+              const auto point = MAKEPOINTS(lp);
+              if (GetWindowRect(hwnd, &frame) && point.y >= frame.top &&
+                  point.y < frame.top + bottomFrameHeight(hwnd)) {
+                if (hit == HTLEFT) return HTTOPLEFT;
+                if (hit == HTRIGHT) return HTTOPRIGHT;
+              }
+              return hit;
+            }
+            case WM_WINDOWPOSCHANGED: {
+              const auto result = DefWindowProc(hwnd, msg, wp, lp);
+              const auto *pos = reinterpret_cast<const WINDOWPOS *>(lp);
+              if (w && (pos->flags & SWP_FRAMECHANGED)) {
+                w->m_browser->resize(hwnd);
+                w->updateTopResizeArea();
+              }
+              return result;
+            }
             case WM_SIZE:
               w->m_browser->resize(hwnd);
+              w->updateTopResizeArea();
               if(!windowStateChange) break;
               if(wp == SIZE_MINIMIZED) 
                 windowStateChange(WEBVIEW_WINDOW_MINIMIZED);
@@ -1476,7 +1513,8 @@ public:
 
   void set_size(int width, int height, int minWidth, int minHeight,
                 int maxWidth, int maxHeight, bool resizable) {
-    auto style = GetWindowLong(m_window, GWL_STYLE);
+    const auto oldStyle = GetWindowLong(m_window, GWL_STYLE);
+    auto style = oldStyle;
     if (!resizable) {
       style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
     } else {
@@ -1501,6 +1539,9 @@ public:
           m_window, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top,
           SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_FRAMECHANGED);
       m_browser->resize(m_window);
+    } else if (style != oldStyle) {
+      SetWindowPos(m_window, nullptr, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
   }
 
@@ -1514,6 +1555,56 @@ protected:
   int initCode = 0;
 
 private:
+
+  static bool hasBorderlessResizeFrame(HWND hwnd) {
+    const auto style = GetWindowLong(hwnd, GWL_STYLE);
+    return (style & WS_THICKFRAME) && (style & WS_CAPTION) == 0 && !IsZoomed(hwnd);
+  }
+
+  static int bottomFrameHeight(HWND hwnd) {
+    RECT frame, client;
+    if (!GetWindowRect(hwnd, &frame) || !GetClientRect(hwnd, &client)) return 0;
+    POINT bottom = {0, client.bottom};
+    return ClientToScreen(hwnd, &bottom) ? frame.bottom - bottom.y : 0;
+  }
+
+  void updateTopResizeArea() {
+    if (!hasBorderlessResizeFrame(m_window)) {
+      if (m_topResizeArea) ShowWindow(m_topResizeArea, SW_HIDE);
+      return;
+    }
+    if (!m_topResizeArea) {
+      // WebView2 owns a child HWND, so it receives mouse input before the
+      // parent can hit-test the top strip once that strip becomes client area.
+      static const auto resizeClass = [] {
+        WNDCLASS wc = {};
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"Neutralinojs_top_resize";
+        wc.hCursor = LoadCursor(nullptr, IDC_SIZENS);
+        wc.lpfnWndProc = [](HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) -> LRESULT {
+          if (msg == WM_LBUTTONDOWN) {
+            POINT point = {MAKEPOINTS(lp).x, MAKEPOINTS(lp).y};
+            ClientToScreen(hwnd, &point);
+            PostMessage(GetParent(hwnd), WM_NCLBUTTONDOWN, HTTOP,
+                        MAKELPARAM(point.x, point.y));
+            return 0;
+          }
+          return DefWindowProc(hwnd, msg, wp, lp);
+        };
+        return RegisterClass(&wc);
+      }();
+      m_topResizeArea = CreateWindowEx(WS_EX_TRANSPARENT, MAKEINTATOM(resizeClass),
+                                     nullptr, WS_CHILD, 0, 0, 0, 0, m_window,
+                                     nullptr, GetModuleHandle(nullptr), nullptr);
+      if (!m_topResizeArea) return;
+    }
+    RECT client;
+    GetClientRect(m_window, &client);
+    SetWindowPos(m_topResizeArea, HWND_TOP, 0, 0, client.right,
+                 bottomFrameHeight(m_window), SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  }
+
+  HWND m_topResizeArea = nullptr;
 
   void setDpi() {
     HMODULE user32 = LoadLibraryA("User32.dll");
