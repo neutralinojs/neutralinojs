@@ -1,10 +1,38 @@
 const assert = require('assert');
 const runner = require('./runner');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 describe('os.spec: os namespace tests', () => {
 
     describe('os.execCommand', () => {
+        it('preserves UTF-8 command output', async () => {
+            runner.run(`
+                const result = await Neutralino.os.execCommand('node -e "console.log(String.fromCodePoint(228, 128512))"');
+                await __close(JSON.stringify(result));
+            `);
+            const result = JSON.parse(runner.getOutput());
+            assert.strictEqual(result.exitCode, 0);
+            assert.strictEqual(result.stdOut.trim(), '\u00e4\u{1f600}');
+        });
+
+        it('decodes Windows OEM output in stdout and stderr', async function() {
+            if(process.platform !== 'win32') this.skip();
+            const codePage = execFileSync('reg.exe', [
+                'query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'OEMCP'
+            ], { encoding: 'utf8' });
+            if(!/\bOEMCP\s+REG_SZ\s+437\b/.test(codePage)) this.skip();
+
+            runner.run(`
+                const result = await Neutralino.os.execCommand('node -e "process.stdout.write(Buffer.from([132])); process.stderr.write(Buffer.from([148]))"');
+                await __close(JSON.stringify(result));
+            `);
+            const result = JSON.parse(runner.getOutput());
+            assert.strictEqual(result.exitCode, 0);
+            assert.strictEqual(result.stdOut, '\u00e4');
+            assert.strictEqual(result.stdErr, '\u00f6');
+        });
+
         it('executes a command and returns result', async () => {
             runner.run(`
                 let info = await Neutralino.os.execCommand('node --version');

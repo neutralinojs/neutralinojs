@@ -80,6 +80,30 @@ map<int, TinyProcessLib::Process*> spawnedProcesses;
 mutex spawnedProcessesLock;
 atomic<int> nextVirtualPid(0);
 
+#if defined(_WIN32)
+static string decodeCommandOutput(const string &output) {
+    if(output.empty() || output.size() > INT_MAX) {
+        return output;
+    }
+
+    const int size = static_cast<int>(output.size());
+    if(MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, output.data(), size, nullptr, 0) > 0) {
+        return output;
+    }
+
+    // Windows shell built-ins can emit the system OEM encoding to a pipe.
+    const int length = MultiByteToWideChar(CP_OEMCP, MB_ERR_INVALID_CHARS, output.data(), size, nullptr, 0);
+    if(length == 0) {
+        return output;
+    }
+    wstring decoded(length, L'\0');
+    if(MultiByteToWideChar(CP_OEMCP, MB_ERR_INVALID_CHARS, output.data(), size, decoded.data(), length) == 0) {
+        return output;
+    }
+    return helpers::wstr2str(decoded);
+}
+#endif
+
 void __dispatchSpawnedProcessEvt(int virtualPid, const string &action, const json &data) {
     json evt;
     evt["id"] = virtualPid;
@@ -446,8 +470,13 @@ json execCommand(const json &input) {
     json retVal;
     retVal["pid"] = commandResult.pid;
     retVal["exitCode"] = commandResult.exitCode;
+    #if defined(_WIN32)
+    retVal["stdOut"] = os::decodeCommandOutput(commandResult.stdOut);
+    retVal["stdErr"] = os::decodeCommandOutput(commandResult.stdErr);
+    #else
     retVal["stdOut"] = commandResult.stdOut;
     retVal["stdErr"] = commandResult.stdErr;
+    #endif
 
     output["returnValue"] = retVal;
     output["success"] = true;
