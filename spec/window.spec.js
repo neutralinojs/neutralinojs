@@ -319,6 +319,24 @@ describe('window.spec: window namespace tests', () => {
     });
 
     describe('window.setSize', () => {
+        it('keeps the top edge free of a native frame when enabling borderless resize on Windows', async function() {
+            if(process.platform !== 'win32') this.skip();
+
+            runner.run(`
+                await Neutralino.window.setSize({ resizable: true });
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                const { width, height } = await Neutralino.window.getSize();
+                await __close(JSON.stringify({
+                    horizontalFrame: width / devicePixelRatio - innerWidth,
+                    verticalFrame: height / devicePixelRatio - innerHeight
+                }));
+            `, { args: '--window-borderless=true --window-use-saved-state=false' });
+            const { horizontalFrame, verticalFrame } = JSON.parse(runner.getOutput());
+            assert.ok(horizontalFrame > 2, `Expected the native side resize borders, got ${horizontalFrame}px`);
+            assert.ok(Math.abs(verticalFrame - horizontalFrame / 2) <= 2,
+                `Expected only the bottom frame, got ${verticalFrame}px vertical and ${horizontalFrame}px horizontal`);
+        });
+
      it('works without throwing errors', async () => {
         runner.run(`
             await Neutralino.window.setSize({
