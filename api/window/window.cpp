@@ -2,6 +2,8 @@
 #include <iostream>
 #include <filesystem>
 #include <regex>
+#include <algorithm>
+#include <limits>
 
 #if defined(__linux__) || defined(__FreeBSD__)
 #include <type_traits>
@@ -607,6 +609,28 @@ window::SizeOptions __jsonToSizeOptions(const json &input, bool useDefaultRect =
     return sizeOptions;
 }
 
+void __applySizeOptions(window::SizeOptions options) {
+    if(windowProps.useLogicalPixels) {
+        const double scale = __getScaleFactor();
+        const auto toNative = [scale](int value) {
+            return value > 0 ? static_cast<int>(std::min(value * scale,
+                static_cast<double>(std::numeric_limits<int>::max()))) : value;
+        };
+        options.width = toNative(options.width);
+        options.height = toNative(options.height);
+        #if defined(_WIN32)
+        options.minWidth = toNative(options.minWidth);
+        options.minHeight = toNative(options.minHeight);
+        options.maxWidth = toNative(options.maxWidth);
+        options.maxHeight = toNative(options.maxHeight);
+        #endif
+    }
+
+    nativeWindow->set_size(options.width, options.height, options.minWidth,
+                           options.minHeight, options.maxWidth, options.maxHeight,
+                           options.resizable);
+}
+
 void __injectClientLibrary() {
     json options = settings::getConfig();
     json jClientLibrary = options["cli"]["clientLibrary"];
@@ -647,23 +671,7 @@ bool __createWindow() {
         nativeWindow->extend_user_agent(windowProps.extendUserAgentWith);
     }
 
-    int width = windowProps.sizeOptions.width;
-    int height = windowProps.sizeOptions.height;
-    if(windowProps.useLogicalPixels) {
-        double scale = __getScaleFactor();
-        if(width > 0)  width  = (int)(width  * scale);
-        if(height > 0) height = (int)(height * scale);
-    }
-
-    nativeWindow->set_size(
-    width,
-    height,
-    windowProps.sizeOptions.minWidth,
-    windowProps.sizeOptions.minHeight,
-    windowProps.sizeOptions.maxWidth,
-    windowProps.sizeOptions.maxHeight,
-    windowProps.sizeOptions.resizable
-);
+    __applySizeOptions(windowProps.sizeOptions);
 
     nativeWindow->setEventHandler(&window::handlers::windowStateChange);
     nativeWindow->setNewWindowHandler(&window::handlers::decideNewWindowPolicy);
@@ -1657,25 +1665,7 @@ json center(const json &input) {
 json setSize(const json &input) {
     json output;
     windowProps.sizeOptions = __jsonToSizeOptions(input);
-
-    int width = windowProps.sizeOptions.width;
-    int height = windowProps.sizeOptions.height;
-
-    if(windowProps.useLogicalPixels) {
-        double scale = __getScaleFactor();
-        if(width > 0)  width  = (int)(width  * scale);
-        if(height > 0) height = (int)(height * scale);
-    }
-
-    nativeWindow->set_size(
-        width,
-        height,
-        windowProps.sizeOptions.minWidth,
-        windowProps.sizeOptions.minHeight,
-        windowProps.sizeOptions.maxWidth,
-        windowProps.sizeOptions.maxHeight,
-        windowProps.sizeOptions.resizable
-    );
+    __applySizeOptions(windowProps.sizeOptions);
 
     output["success"] = true;
     return output;

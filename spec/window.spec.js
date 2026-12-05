@@ -1,4 +1,6 @@
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 
 const runner = require('./runner');
 
@@ -319,6 +321,38 @@ describe('window.spec: window namespace tests', () => {
     });
 
     describe('window.setSize', () => {
+    it('honors logical maximum dimensions at startup and after setSize on Windows', async function() {
+        if(process.platform !== 'win32') this.skip();
+
+        const binPath = path.join(__dirname, '..', 'bin');
+        const fixture = fs.mkdtempSync(path.join(binPath, '.window-dpi-'));
+        const configPath = path.join(fixture, 'config.json');
+        try {
+            const config = JSON.parse(fs.readFileSync(path.join(binPath, 'neutralino.config.json'), 'utf8'));
+            Object.assign(config.modes.window, {
+                useLogicalPixels: true, useSavedState: false,
+                width: 480, height: 320, maxWidth: 650, maxHeight: 450
+            });
+            fs.writeFileSync(configPath, JSON.stringify(config));
+            runner.run(`
+                await Neutralino.window.maximize();
+                const startup = await Neutralino.window.getSize();
+                await Neutralino.window.unmaximize();
+                await Neutralino.window.setSize({ maxWidth: 600, maxHeight: 400 });
+                await Neutralino.window.maximize();
+                const updated = await Neutralino.window.getSize();
+                await __close(JSON.stringify({ startup, updated }));
+            `, { args: '--config-file=/' + path.basename(fixture) + '/config.json' });
+            const { startup, updated } = JSON.parse(runner.getOutput());
+            assert.deepStrictEqual([startup.width, startup.height], [650, 450]);
+            assert.deepStrictEqual([updated.width, updated.height], [600, 400]);
+        }
+        finally {
+            fs.rmSync(configPath, { force: true });
+            fs.rmdirSync(fixture);
+        }
+    });
+
      it('works without throwing errors', async () => {
         runner.run(`
             await Neutralino.window.setSize({
