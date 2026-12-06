@@ -189,6 +189,27 @@ describe('storage.spec: storage namespace tests', () => {
             assert.strictEqual(keys.length, 9);
             assert.ok(keys.includes('key_1'));
             assert.ok(keys.includes('key_2'));
-        });     
+        });
+
+        it('keeps keys that contain the storage extension text', async () => {
+            runner.run(`
+                await Neutralino.storage.setData('xneustorage', 'alpha');
+                await Neutralino.storage.setData('myneustorage', 'beta');
+                await Neutralino.storage.setData('plainkey', 'gamma');
+                let keys = await Neutralino.storage.getKeys();
+                let x = await Neutralino.storage.getData('xneustorage');
+                let my = await Neutralino.storage.getData('myneustorage');
+                await __close(JSON.stringify({ keys, x, my }));
+            `);
+            let out = JSON.parse(runner.getOutput());
+            assert.ok(Array.isArray(out.keys));
+            assert.ok(out.keys.includes('xneustorage'));
+            assert.ok(out.keys.includes('myneustorage'));
+            assert.ok(out.keys.includes('plainkey'));
+            assert.ok(!out.keys.includes(''));
+            assert.ok(!out.keys.includes('m'));
+            assert.strictEqual(out.x, 'alpha');
+            assert.strictEqual(out.my, 'beta');
+        });
     });
 });
