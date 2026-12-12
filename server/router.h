@@ -31,7 +31,17 @@ struct NativeMessage {
     json data;
 };
 
-router::Response serve(string path, const fs::FileReaderOptions &fileReaderOptions = {});
+struct NativeMessageHash {
+    size_t operator()(const NativeMessage &msg) const {
+        return hash<string>()(msg.id) ^ hash<string>()(msg.method) ^ hash<string>()(msg.accessToken) ^ hash<string>()(msg.data.dump());
+    }
+};
+
+inline bool operator==(const NativeMessage &lhs, const NativeMessage &rhs) {
+    return lhs.id == rhs.id && lhs.method == rhs.method && lhs.accessToken == rhs.accessToken && lhs.data == rhs.data;
+}
+
+router::Response serve(string path);
 router::NativeMessage executeNativeMethod(const router::NativeMessage &request);
 router::Response getAsset(string path, const string &prependData = "", const fs::FileReaderOptions &fileReaderOptions = {});
 map<string, router::NativeMethod> getMethodMap();
