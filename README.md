@@ -73,9 +73,10 @@ If you like to support our work, you can donate to Neutralinojs via [Patreon](ht
 [![Become a Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/shalithasuranga)
 
 ## Licenses and Copyrights
-
 - Neutralinojs core: MIT. Copyright (c) 2025 Neutralinojs and contributors.
 - C++ websocket client/server library: BSD-3-Clause from [zaphoyd/websocketpp](https://github.com/zaphoyd/websocketpp). Copyright (c) 2014, Peter Thorson. All rights reserved.
+- HTTP/HTTPS server and client library: MIT from [yhirose/cpp-httplib](https://github.com/yhirose/cpp-httplib). Copyright (c) 2026, Yuji Hirose.
+- Mbed TLS cryptographic and SSL/TLS library: Apache-2.0 OR GPL-2.0-or-later (Neutralinojs chose Apache-2.0. Read more about dual-licensing from [here](./LICENSE#L204)) from [Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls). Copyright (c) 2026, The Mbed TLS Contributors.
 - JSON parser library: MIT from [nlohmann/json](https://github.com/nlohmann/json). Copyright (c) 2013-2022 Niels Lohmann.
 - Cross-platform webview library: MIT from [webview/webview](https://github.com/webview/webview). Copyright (c) 2017 Serge Zaitsev.
 - Cross-platform tray library: MIT from [zserge/tray](https://github.com/zserge/tray). Copyright (c) 2017 Serge Zaitsev.
@@ -89,6 +90,7 @@ If you like to support our work, you can donate to Neutralinojs via [Patreon](ht
 - Cross-platform C++ system information library: CC0 1.0 Universal from [ThePhD/infoware](https://github.com/ThePhD/infoware). Written in 2016-2020 by nabijaczleweli and ThePhD
 - Cross-platform C++ filesystem watcher library: MIT from [SpartanJ/efsw](https://github.com/SpartanJ/efsw). Copyright (c) 2020 Martín Lucas Golini
 - Resource injection/reading library for C++/Node.js: MIT from [nodejs/postject](https://github.com/nodejs/postject). Copyright (c) 2022 Postman, Inc
+- Cross-platform C++ file and directory soft-deleting library: MIT from [robertguetzkow/libtrashcan](https://github.com/robertguetzkow/libtrashcan). Copyright (c) 2019 Robert Gützkow
 - Logo design credits: [IconsPng](https://www.iconspng.com/image/2688/atom-orange). Copyright free as mentioned on their website.
 
 [See the complete license file](LICENSE)

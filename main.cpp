@@ -1,6 +1,8 @@
 #include <cstdlib>
+#include <csignal>
 #include <string>
 #include <thread>
+#include <chrono>
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <websocketpp/error.hpp>
@@ -26,6 +28,7 @@
 #define NEU_APP_LOG_FILE "/neutralinojs.log"
 #define NEU_APP_LOG_FORMAT "%level %datetime %msg %loc %user@%host"
 #define ELPP_THREAD_SAFE
+#define NEU_APP_WAIT_INTERVAL_MS 20000
 
 INITIALIZE_EASYLOGGINGPP
 
@@ -36,21 +39,49 @@ string navigationUrl = "";
 
 void __wait() {
     while(true) {
-        this_thread::sleep_for(20000ms);
+        this_thread::sleep_for(chrono::milliseconds(NEU_APP_WAIT_INTERVAL_MS));
     }
+}
+
+void __cleanup() {
+    os::cleanupTray();
+}
+
+void __signalHandler(int signal) {
+    __cleanup();
+    _Exit(128 + signal);
+}
+
+#if defined(_WIN32)
+BOOL WINAPI __consoleCtrlHandler(DWORD ctrlType) {
+    __cleanup();
+    return FALSE;
+}
+#endif
+
+void __registerCleanupHandlers() {
+    signal(SIGINT, __signalHandler);
+    signal(SIGTERM, __signalHandler);
+    #if defined(_WIN32)
+    signal(SIGABRT, __signalHandler);
+    SetConsoleCtrlHandler(__consoleCtrlHandler, TRUE);
+    #endif
+    atexit(__cleanup);
 }
 
 void __startApp() {
     json options = settings::getConfig();
+    bool tryFallbackModes = false;
+    bool prevModeFailed = false;
+    if(!options["tryFallbackModes"].is_null()) {
+        tryFallbackModes = options["tryFallbackModes"].get<bool>();
+    }
     switch(settings::getMode()) {
-        case settings::AppModeBrowser:
-            os::open(navigationUrl);
-            __wait();
-            break;
         case settings::AppModeWindow: {
             json windowOptions = options["modes"]["window"];
             windowOptions["url"] = navigationUrl;
-            if(!window::init(windowOptions)) {
+            bool status = window::init(windowOptions);
+            if(!status && !tryFallbackModes) {
                 pfd::message("Unable to create a webview instance",
                     #if defined(_WIN32)
                     "Please install Microsoft Edge WebView2 runtime to run this application.",
@@ -61,7 +92,35 @@ void __startApp() {
                     pfd::icon::error);
                 std::exit(1);
             }
+            if(status || !tryFallbackModes) break;
+            prevModeFailed = true;
             }
+        case settings::AppModeChrome: {
+            if(prevModeFailed) {
+                settings::setMode("chrome");
+                debug::log(debug::LogTypeWarning, "The window mode failed; trying the chrome mode.");
+            }
+            json chromeOptions = options["modes"]["chrome"];
+            chromeOptions["url"] = navigationUrl;
+            bool status = chrome::init(chromeOptions);
+            if(!status && !tryFallbackModes) {
+                pfd::message("Unable to start Chrome mode",
+                                "You need to install Google Chrome to run this Neutralinojs application",
+                                pfd::choice::ok,
+                                pfd::icon::error);
+                std::exit(1);
+            }
+            if(status) __wait();
+            if(status || !tryFallbackModes) break;
+            prevModeFailed = true;
+            }
+        case settings::AppModeBrowser:
+            if(prevModeFailed) {
+                settings::setMode("browser");
+                debug::log(debug::LogTypeWarning, "The chrome mode failed; trying the browser mode.");
+            }
+            os::open(navigationUrl);
+            __wait();
             break;
         case settings::AppModeCloud:
             if(neuserver::isInitialized()) {
@@ -70,19 +129,13 @@ void __startApp() {
             }
             __wait();
             break;
-        case settings::AppModeChrome: {
-            json chromeOptions = options["modes"]["chrome"];
-            chromeOptions["url"] = navigationUrl;
-            chrome::init(chromeOptions);
-            __wait();
-            }
-            break;
     }
 }
 
 void __configureLogger() {
     bool enableLogging = true;
     bool enableLogFile = true;
+    string format = NEU_APP_LOG_FORMAT;
 
     json logging = settings::getOptionForCurrentMode("logging");
     if(!logging["enabled"].is_null()) {
@@ -91,11 +144,14 @@ void __configureLogger() {
     if(!logging["writeToLogFile"].is_null()) {
         enableLogFile = logging["writeToLogFile"].get<bool>();
     }
+    if(!logging["format"].is_null()) {
+        format = logging["format"].get<string>();
+    }
 
     el::Configurations defaultConf;
     defaultConf.setToDefault();
     defaultConf.setGlobally(
-            el::ConfigurationType::Format, NEU_APP_LOG_FORMAT);
+            el::ConfigurationType::Format, format);
 
     if(enableLogFile) {
         defaultConf.setGlobally(
@@ -147,6 +203,14 @@ void __initFramework(const json &args) {
     authbasic::init();
     permission::init();
     storage::init();
+    json jEnvs = settings::getOptionForCurrentMode("systemEnvs");
+    if(!jEnvs.is_null()) {
+        for(const auto &entry: jEnvs.items()) {
+            string key = entry.key();
+            string value = entry.value().get<string>();
+            os::setEnv(key, value);
+        }
+    }
 }
 
 void __initExtra() {
@@ -172,7 +236,7 @@ void __initExtra() {
 #if defined(_WIN32)
 void __attachConsole() {
     FILE* fp;
-    if(AttachConsole(ATTACH_PARENT_PROCESS)) { 
+    if(AttachConsole(ATTACH_PARENT_PROCESS)) {
         freopen_s(&fp, "CONIN$", "r", stdin);
         freopen_s(&fp, "CONOUT$", "w", stdout);
         freopen_s(&fp, "CONOUT$", "w", stderr);
@@ -201,6 +265,7 @@ int main(int argc, char ** argv)
     __attachConsole();
     #endif
     __initFramework(args);
+    __registerCleanupHandlers();
     __startServerAsync();
     __configureLogger();
     __initExtra();

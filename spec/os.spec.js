@@ -361,6 +361,53 @@ describe('os.spec: os namespace tests', () => {
         });
     });
 
+    describe('os.setEnv', () => {
+        it('sets an environment variable value', async () => {
+            runner.run(`
+                await Neutralino.os.setEnv('NL_SET_ENV_TEST', 'hello');
+                let value = await Neutralino.os.getEnv('NL_SET_ENV_TEST');
+                await __close(value);
+            `);
+            assert.equal(runner.getOutput(), 'hello');
+        });
+
+        it('propagates the value to child processes', async () => {
+            runner.run(`
+                await Neutralino.os.setEnv('NL_SET_ENV_CHILD_TEST', 'hello');
+                let info = await Neutralino.os.execCommand(
+                    'node -e "process.stdout.write(process.env.NL_SET_ENV_CHILD_TEST)"'
+                );
+                await __close(info.stdOut);
+            `);
+            assert.equal(runner.getOutput(), 'hello');
+        });
+
+        it('sets and propagates unicode environment variable values', async () => {
+            runner.run(`
+                const expected = '\\u3053\\u3093\\u306b\\u3061\\u306f';
+                await Neutralino.os.setEnv('NL_SET_ENV_UNICODE_TEST', expected);
+                const value = await Neutralino.os.getEnv('NL_SET_ENV_UNICODE_TEST');
+                const info = await Neutralino.os.execCommand(
+                    'node -e "process.stdout.write(process.env.NL_SET_ENV_UNICODE_TEST)"'
+                );
+                await __close(JSON.stringify([value, info.stdOut]));
+            `);
+            assert.deepEqual(JSON.parse(runner.getOutput()), ['こんにちは', 'こんにちは']);
+        });
+
+        it('throws an error for missing args', async () => {
+            runner.run(`
+                try {
+                    await Neutralino.os.setEnv('NL_SET_ENV_MISSING_VALUE');
+                }
+                catch(err) {
+                    await __close(err.code);
+                }
+            `);
+            assert.equal(runner.getOutput(), 'NE_RT_NATRTER');
+        });
+    });
+
     describe('os.getEnvs', () => {
         it('returns all environment variables', async () => {
             runner.run(`
@@ -392,6 +439,29 @@ describe('os.spec: os namespace tests', () => {
             } else if (envs['Path']) {
                 assert.ok(!envs['PATH']);
             }
+        });
+    });
+
+    describe('os.getLocale', () => {
+        it('exports the function to the app', async () => {
+            runner.run(`
+                await __close(typeof Neutralino.os.getLocale);
+            `);
+            assert.equal(runner.getOutput(), 'function');
+        });
+
+        it('returns locale information', async () => {
+            runner.run(`
+                let info = await Neutralino.os.getLocale();
+                await __close(JSON.stringify(info));
+            `);
+            let info = JSON.parse(runner.getOutput());
+            assert.ok(typeof info == 'object');
+            assert.ok(typeof info.locale == 'string');
+            assert.ok(typeof info.language == 'string');
+            assert.ok(typeof info.region == 'string');
+            assert.ok(info.locale.length > 0);
+            assert.ok(info.language.length > 0);
         });
     });
 
@@ -570,6 +640,142 @@ describe('os.spec: os namespace tests', () => {
                 }
             `);
             assert.equal(runner.getOutput(), 'NE_OS_INVKNPT');
+        });
+    });
+
+    describe('os.allowCommands', () => {
+        const nodePath = require('path');
+        const fsSpec = require('fs');
+        const baseConfig = require('../bin/neutralino.config.json');
+        const SCOPED_CONFIG_PATH = nodePath.join(__dirname, '..', 'bin', '_os_allow_test.config.json');
+        const SCOPED_CONFIG_FILE = '/_os_allow_test.config.json';
+
+        before(() => {
+            const configCopy = JSON.parse(JSON.stringify(baseConfig));
+            configCopy.os = { allowCommands: ['node'] };
+            configCopy.applicationId = 'js.neutralino.allowcommands';
+            configCopy.enableNativeAPI = true;
+            fsSpec.writeFileSync(SCOPED_CONFIG_PATH, JSON.stringify(configCopy, null, 4));
+        });
+
+        after(() => {
+            try {
+                fsSpec.unlinkSync(SCOPED_CONFIG_PATH);
+            }
+            catch (err) {
+                // ignore
+            }
+        });
+
+        const scopedArgs = '--config-file=' + SCOPED_CONFIG_FILE;
+
+        it('allows execCommand for an allowed program', async () => {
+            runner.run(`
+                try {
+                    const r = await Neutralino.os.execCommand('node --version');
+                    await __close('OK:' + r.exitCode);
+                } catch (error) {
+                    await __close('ERR:' + error.code);
+                }
+            `, { args: scopedArgs });
+            assert.match(runner.getOutput(), /^OK:\d+$/);
+        });
+
+        it('rejects execCommand for a non-allowed program', async () => {
+            runner.run(`
+                try {
+                    await Neutralino.os.execCommand('cmd /c exit 0');
+                    await __close('no-error');
+                } catch (error) {
+                    await __close(error.code);
+                }
+            `, { args: scopedArgs });
+            assert.equal(runner.getOutput(), 'NE_OS_CMDNALLW');
+        });
+
+        it('rejects execCommand when the program does not match the allow-list', async () => {
+            runner.run(`
+                try {
+                    await Neutralino.os.execCommand('python3 --version');
+                    await __close('no-error');
+                } catch (error) {
+                    await __close(error.code);
+                }
+            `, { args: scopedArgs });
+            assert.equal(runner.getOutput(), 'NE_OS_CMDNALLW');
+        });
+
+        it('rejects execCommand that contains a shell pipe outside quotes', async () => {
+            runner.run(`
+                try {
+                    await Neutralino.os.execCommand('node --version | echo hi');
+                    await __close('no-error');
+                } catch (error) {
+                    await __close(error.code);
+                }
+            `, { args: scopedArgs });
+            assert.equal(runner.getOutput(), 'NE_OS_CMDNALLW');
+        });
+
+        it('rejects execCommand that contains a shell semicolon outside quotes', async () => {
+            runner.run(`
+                try {
+                    await Neutralino.os.execCommand('node --version; echo hi');
+                    await __close('no-error');
+                } catch (error) {
+                    await __close(error.code);
+                }
+            `, { args: scopedArgs });
+            assert.equal(runner.getOutput(), 'NE_OS_CMDNALLW');
+        });
+
+        it('allows execCommand with quoted arguments containing spaces', async () => {
+            runner.run(`
+                try {
+                    const r = await Neutralino.os.execCommand('node -e "console.log(42)"');
+                    await __close('OK:' + r.exitCode);
+                } catch (error) {
+                    await __close('ERR:' + error.code);
+                }
+            `, { args: scopedArgs });
+            assert.match(runner.getOutput(), /^OK:\d+$/);
+        });
+
+        it('rejects execCommand that attempts shell injection via single quotes with backslash', async () => {
+            runner.run(`
+                try {
+                    await Neutralino.os.execCommand("node -e 'console.log(\\\\' ; echo hi ; true # )'");
+                    await __close('done');
+                } catch (error) {
+                    await __close(error.code);
+                }
+            `, { args: scopedArgs });
+            assert.equal(runner.getOutput(), 'NE_OS_CMDNALLW');
+        });
+
+        it('rejects spawnProcess for a non-allowed program', async () => {
+            runner.run(`
+                try {
+                    await Neutralino.os.spawnProcess('cmd /c exit 0');
+                    await __close('no-error');
+                } catch (error) {
+                    await __close(error.code);
+                }
+            `, { args: scopedArgs });
+            assert.equal(runner.getOutput(), 'NE_OS_CMDNALLW');
+        });
+
+        it('allows spawnProcess for an allowed program', async () => {
+            runner.run(`
+                try {
+                    const r = await Neutralino.os.spawnProcess('node');
+                    await Neutralino.os.updateSpawnedProcess(r.id, 'exit');
+                    await __close('OK:' + r.id);
+                } catch (error) {
+                    await __close('ERR:' + error.code);
+                }
+            `, { args: scopedArgs });
+            assert.match(runner.getOutput(), /^OK:-?\d+$/);
         });
     });
 });

@@ -38,12 +38,16 @@ string normalizePath(string &path);
 string unNormalizePath(string &path);
 string getCurrentTimestamp();
 string jsonToString(const json &obj);
+string trimRight(string &str);
 
 #if defined(_WIN32)
 wstring str2wstr(const string &str);
 string wstr2str(const wstring &str);
 string wcstr2str(const wchar_t* wstr);
 #endif
+
+bool globalMatch(const string &value, const string &pattern);
+vector<string> tokenizeCommand(const string &command);
 
 } // namespace helpers
 

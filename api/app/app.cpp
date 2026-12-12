@@ -15,6 +15,7 @@
 #include "helpers.h"
 #include "errors.h"
 #include "server/neuserver.h"
+#include "extensions_loader.h"
 #include "api/app/app.h"
 #include "api/window/window.h"
 #include "api/os/os.h"
@@ -29,10 +30,11 @@ void exit(int code) {
     if(neuserver::isInitialized()) {
         neuserver::stop();
     }
+    if(extensions::isInitialized()) {
+        extensions::exitProcesses();
+    }
     if(settings::getMode() == settings::AppModeWindow) {
-        if(os::isTrayInitialized()) {
-            os::cleanupTray();
-        }
+        os::cleanupTray();
         window::_close(code);
     }
     else {
@@ -60,6 +62,7 @@ json exit(const json &input) {
 }
 
 json killProcess(const json &input) {
+    os::cleanupTray();
     #if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)
     kill(getpid(),SIGINT);
     #elif defined(_WIN32)
@@ -69,6 +72,13 @@ json killProcess(const json &input) {
     CloseHandle(hnd);
     #endif
     return nullptr;
+}
+
+json getProcessId(const json &input) {
+    json output;
+    output["returnValue"] = app::getProcessId();
+    output["success"] = true;
+    return output;
 }
 
 json getConfig(const json &input) {

@@ -25,9 +25,15 @@ string __getStatusCodeString(const errors::StatusCode code) {
         case errors::NE_OS_INVMSGA: return "NE_OS_INVMSGA";
         case errors::NE_OS_TRAYIER: return "NE_OS_TRAYIER";
         case errors::NE_OS_INVKNPT: return "NE_OS_INVKNPT";
+        case errors::NE_OS_UNLTRAS: return "NE_OS_UNLTRAS";
+        case errors::NE_OS_UNLTOUV: return "NE_OS_UNLTOUV";
+        case errors::NE_OS_CMDNALW: return "NE_OS_CMDNALW";
         // computer
         case errors::NE_CO_UNLTOSC: return "NE_CO_UNLTOSC";
         case errors::NE_CO_UNLTOMG: return "NE_CO_UNLTOMG";
+        case errors::NE_CO_UNLTONI: return "NE_CO_UNLTONI";
+        case errors::NE_CO_UNLTOSK: return "NE_CO_UNLTOSK";
+        case errors::NE_CO_UNLTODI: return "NE_CO_UNLTODI";
         // extensions
         case errors::NE_EX_EXTNOTC: return "NE_EX_EXTNOTC";
         // filesystem
@@ -45,6 +51,10 @@ string __getStatusCodeString(const errors::StatusCode code) {
         case errors::NE_FS_UNLCWAT: return "NE_FS_UNLCWAT";
         case errors::NE_FS_NOWATID: return "NE_FS_NOWATID";
         case errors::NE_FS_UNLSTPR: return "NE_FS_UNLSTPR";
+        case errors::NE_FS_ACSFAIL: return "NE_FS_ACSFAIL";
+        case errors::NE_FS_CHMDERR: return "NE_FS_CHMDERR";
+        case errors::NE_FS_CHWNERR: return "NE_FS_CHWNERR";
+        case errors::NE_FS_SCOPERR: return "NE_FS_SCOPERR";
         // window
         case errors::NE_WI_UNBSWSR: return "NE_WI_UNBSWSR";
         // router
@@ -64,6 +74,12 @@ string __getStatusCodeString(const errors::StatusCode code) {
         case errors::NE_SR_UNBPARS: return "NE_SR_UNBPARS";
         case errors::NE_SR_MPINUSE: return "NE_SR_MPINUSE";
         case errors::NE_SR_NOMTPTH: return "NE_SR_NOMTPTH";
+        // net
+        case errors::NE_NW_SSLCONN: return "NE_NW_SSLCONN";
+        case errors::NE_NW_SSLLOAD: return "NE_NW_SSLLOAD";
+        case errors::NE_NW_SSLVERI: return "NE_NW_SSLVERI";
+        case errors::NE_NW_SSLHOST: return "NE_NW_SSLHOST";
+        case errors::NE_NW_HTTPERR: return "NE_NW_HTTPERR";
         // config
         case errors::NE_CF_UNBLDCF: return "NE_CF_UNBLDCF";
         case errors::NE_CF_UNBPRCF: return "NE_CF_UNBPRCF";
@@ -89,9 +105,15 @@ string __findStatusCodeDesc(errors::StatusCode code) {
         case errors::NE_OS_INVMSGA: return "Invalid message box style arguments: %1";
         case errors::NE_OS_TRAYIER: return "Unable to initialize the tray menu";
         case errors::NE_OS_INVKNPT: return "Invalid platform path name: %1";
+        case errors::NE_OS_UNLTRAS: return "Unable to move %1 item to trash";
+        case errors::NE_OS_UNLTOUV: return "Unable to set environment variable";
+        case errors::NE_OS_CMDNALW: return "Shell command \"%1\" is not allowed";
         // computer
         case errors::NE_CO_UNLTOSC: return "Unable to set mouse cursor";
-        case errors::NE_CO_UNLTOMG: return "Unable to set mouse grabbinng";
+        case errors::NE_CO_UNLTONI: return "Unable to retrieve network interfaces";
+        case errors::NE_CO_UNLTOMG: return "Unable to set mouse grabbing";
+        case errors::NE_CO_UNLTOSK: return "Unable to send keys";
+        case errors::NE_CO_UNLTODI: return "Unable to retrieve disk information";
         // extensions
         case errors::NE_EX_EXTNOTC: return "%1 is not connected yet";
         // filesystem
@@ -109,6 +131,10 @@ string __findStatusCodeDesc(errors::StatusCode code) {
         case errors::NE_FS_UNLCWAT: return "Unable to create watcher for path: %1";
         case errors::NE_FS_NOWATID: return "Unable to find watcher: %1";
         case errors::NE_FS_UNLSTPR: return "Unable to set file permissions for %1";
+        case errors::NE_FS_ACSFAIL: return "File access check failed for %1";
+        case errors::NE_FS_CHMDERR: return "Unable to change permissions for %1";
+        case errors::NE_FS_CHWNERR: return "Unable to change ownership for %1";
+        case errors::NE_FS_SCOPERR: return "Cannot access path %1 outside configured filesystem scopes";
         // window
         case errors::NE_WI_UNBSWSR: return "Unable to save window screenshot to %1";
         // router
@@ -128,11 +154,17 @@ string __findStatusCodeDesc(errors::StatusCode code) {
         case errors::NE_SR_UNBPARS: return "Unable to parse native call payload";
         case errors::NE_SR_MPINUSE: return "Mount path is already in use: %1";
         case errors::NE_SR_NOMTPTH: return "Cannot unmount %1, the path that was not mounted";
+        // net
+        case errors::NE_NW_SSLCONN: return "SSL connection failed: %1";
+        case errors::NE_NW_SSLLOAD: return "SSL certificate loading failed: %1";
+        case errors::NE_NW_SSLVERI: return "SSL server verification failed for %1";
+        case errors::NE_NW_SSLHOST: return "SSL hostname verification failed for %1";
+        case errors::NE_NW_HTTPERR: return "HTTP error: %1";
         // config
         case errors::NE_CF_UNBLDCF: return "Unable to load the %1 configuration file. Framework defaults will be loaded.";
         case errors::NE_CF_UNBPRCF: return "Unable to parse the config file: %1";
         case errors::NE_CF_UNSUPMD: return "Unsupported mode: %1. The default mode (window) is selected.";
-                case errors::NE_CF_UNBLWCF: return "Unable to load the window config file: %1";
+        case errors::NE_CF_UNBLWCF: return "Unable to load the window config file: %1";
     }
     return "";
 }

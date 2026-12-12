@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-set(NEU_VERSION "6.6.0")
+set(NEU_VERSION "6.11.0")
 set(NEU_CXX_STANDARD 17)
 if(APPLE)
   project(NeutralinoJS LANGUAGES C CXX OBJC OBJCXX)
@@ -35,6 +35,9 @@ file(GLOB_RECURSE RECURSIVE_SOURCES
   lib/clip/image.cpp
   lib/infoware/src/**/*.cpp
   lib/efsw/src/efsw/*.cpp
+  lib/hwinfo/src/*.cpp
+  lib/trashcan/trashcan.c
+  lib/mbedtls/library/*.c
 )
 list(APPEND SOURCES ${RECURSIVE_SOURCES})
 
@@ -45,6 +48,9 @@ if(WIN32)
     lib/clip/clip_win.cpp
     lib/efsw/src/efsw/platform/win/*.cpp
     lib/postject/windows_dummy.res
+    lib/hwinfo/src/windows/disk.cpp
+    lib/hwinfo/src/windows/gpu.cpp
+    lib/hwinfo/src/windows/monitoring/disk.cpp
   )
   list(APPEND SOURCES ${OS_SOURCES})
   
@@ -68,6 +74,9 @@ elseif(APPLE)
     lib/clip/clip_osx.mm
     lib/webview/macwindow.mm
     lib/efsw/src/efsw/platform/posix/*.cpp
+    lib/hwinfo/src/apple/disk.cpp
+    lib/hwinfo/src/apple/gpu.cpp
+    lib/hwinfo/src/apple/monitoring/disk.cpp
   )
   list(APPEND SOURCES ${OS_SOURCES})
 
@@ -96,6 +105,9 @@ elseif(UNIX)
     lib/tinyprocess/process_unix.cpp
     lib/clip/clip_x11.cpp
     lib/efsw/src/efsw/platform/posix/*.cpp
+    lib/hwinfo/src/linux/disk.cpp
+    lib/hwinfo/src/linux/gpu.cpp
+    lib/hwinfo/src/linux/monitoring/disk.cpp
   )
   list(APPEND SOURCES ${OS_SOURCES})
 
@@ -137,13 +149,16 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
   INFOWARE_VERSION="0.6.0"
   INFOWARE_USE_X11
   CLIP_ENABLE_IMAGE
+  CPPHTTPLIB_MBEDTLS_SUPPORT
 )
 
 if(WIN32)
   target_compile_definitions(${PROJECT_NAME} PRIVATE 
     _WEBSOCKETPP_CPP11_STL_
     _HAS_STD_BYTE=0
+    HWINFO_EXPORTS
     TRAY_WINAPI=1
+    NOMINMAX
     UNICODE
     _UNICODE
   )
@@ -172,6 +187,8 @@ target_include_directories(${PROJECT_NAME} PUBLIC
   ${PROJECT_SOURCE_DIR}/lib/infoware/include
   ${PROJECT_SOURCE_DIR}/lib/efsw/include
   ${PROJECT_SOURCE_DIR}/lib/efsw/src
+  ${PROJECT_SOURCE_DIR}/lib/hwinfo/include
+  ${PROJECT_SOURCE_DIR}/lib/mbedtls/include
 )
 if(WIN32)
   target_include_directories(${PROJECT_NAME} PRIVATE 
@@ -205,15 +222,24 @@ if(WIN32)
       wbemuuid
       ntdll
       dwmapi
+      iphlpapi
+      ws2_32
     )
 elseif(APPLE)
     # macOS
     find_library(WebKit_FRAMEWORK WebKit)
     find_library(COCOA_FRAMEWORK Cocoa)
+    find_library(COREFOUNDATION_FRAMEWORK CoreFoundation)
+    find_library(IOKIT_FRAMEWORK IOKit)
     find_library(SCREENCAPTUREKIT_FRAMEWORK ScreenCaptureKit)
+    find_library(IOKIT_FRAMEWORK IOKit)
+    find_library(SECURITY_FRAMEWORK Security)
     target_link_libraries(${PROJECT_NAME} PRIVATE
       ${WebKit_FRAMEWORK}
       ${COCOA_FRAMEWORK}
+      ${COREFOUNDATION_FRAMEWORK}
+      ${IOKIT_FRAMEWORK}
+      ${SECURITY_FRAMEWORK}
     )
     if(SCREENCAPTUREKIT_FRAMEWORK)
       target_link_libraries(${PROJECT_NAME} PRIVATE

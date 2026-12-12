@@ -1,6 +1,4 @@
 #include <string>
-#include <iostream>
-#include <fstream>
 #include <algorithm>
 #include <regex>
 #include <vector>
@@ -15,6 +13,7 @@
 #include "helpers.h"
 #include "auth/authbasic.h"
 #include "api/fs/fs.h"
+#include "api/os/os.h"
 #include "api/debug/debug.h"
 #include "api/app/app.h"
 #include "api/custom/custom.h"
@@ -59,11 +58,8 @@ string getConfigFile() {
 }
 
 bool init() {
-    #if defined(_WIN32)
-    localeName = helpers::wstr2str(_wsetlocale(LC_ALL, L""));
-    #else
-    localeName = setlocale(LC_ALL, "");
-    #endif
+    os::LocaleInfo localeInfo = os::getLocaleInfo();
+    localeName = localeInfo.locale;
     options = json::object();
     json config;
     fs::FileReaderResult fileReaderResult = resources::getFile(configFile);
@@ -256,6 +252,10 @@ settings::AppMode getMode() {
     return settings::AppModeWindow;
 }
 
+void setMode(string mode) {
+    options["defaultMode"] = mode;
+}
+
 void setPort(int port) {
     options["port"] = port;
 
@@ -269,6 +269,7 @@ void applyConfigOverride(const settings::CliArg &arg) {
     map<string, vector<string>> cliMappings = {
         // Top level
         {"--mode", {"/defaultMode", "string"}},
+        {"--try-fallback-modes", {"/tryFallbackModes", "bool"}},
         {"--url", {"/url", "string"}},
         {"--document-root", {"/documentRoot", "string"}},
         {"--port", {"/port", "int"}},

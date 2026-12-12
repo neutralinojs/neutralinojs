@@ -3,6 +3,7 @@
     "applicationId": "js.neutralino.sample",
     "version": "0.0.1",
     "defaultMode": "window",
+    "tryFallbackModes": false, 
     "port": 0,
     "url": "/",
     "documentRoot": "/resources/",
@@ -18,9 +19,15 @@
     "singlePageServe": false,
     "logging": {
         "enabled": true,
-        "writeToLogFile": true
+        "writeToLogFile": true,
+        "format": "%level %datetime: %msg"
     },
     "nativeBlockList": [],
+    "commandAllowList": ["node"],
+    "filesystemScopes": {
+        "${NL_PATH}": "read-write",
+        "${NL_OSHOMEPATH}": "read"
+    },
     "globalVariables": {
         "TEST1": "Hello",
         "TEST2": [2, 4, 5],
@@ -28,6 +35,10 @@
             "value1": 10,
             "value2": {}
         }
+    },
+    "systemEnvs": {
+        "ENVTEST1": "Hello",
+        "ENVTEST2": "World"
     },
     "modes": {
         "window": {
@@ -53,7 +64,9 @@
             "port": 0,
             "extendUserAgentWith": "NeutralinojsSampleApp",
             "injectGlobals": false,
-            "injectClientLibrary": false
+            "injectClientLibrary": false,
+            "emitDropEvents": false,
+            "newWindowPolicy": "custom"
         },
         "browser": {
             "globalVariables": {

@@ -12,9 +12,11 @@
 
 #elif defined(__APPLE__)
 #include <objc/objc-runtime.h>
-#include <CoreFoundation/Corefoundation.h>
+#include <dispatch/dispatch.h>
+#include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CGDisplayConfiguration.h>
 #include <CoreGraphics/CGWindow.h>
+#include <dlfcn.h>
 
 #if defined(__APPLE__) && MAC_OS_X_VERSION_MIN_REQUIRED >= 120300
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
@@ -23,7 +25,9 @@
 #define NSBaseWindowLevel 0
 #define NSFloatingWindowLevel 5
 #define NSWindowStyleMaskFullScreen 16384
+#define NSWindowStyleMaskTitled 1
 #define NSPNGFileType 4
+#define NSDragOperationCopy 1
 
 #define kCGWindowListOptionIncludingWindow 8
 #define kCGWindowImageBoundsIgnoreFraming 1
@@ -38,6 +42,8 @@
 #include "webview2.h"
 #include <wrl.h>
 #include <ShlObj_core.h>
+#include <ShObjIdl_core.h>
+#include <shellapi.h>
 #endif
 
 #include "lib/json/json.hpp"
@@ -54,6 +60,7 @@
 #include "api/fs/fs.h"
 #include "api/debug/debug.h"
 #include "api/computer/computer.h"
+#include "api/os/os.h"
 
 using namespace std;
 using json = nlohmann::json;
@@ -70,13 +77,14 @@ bool isGtkWindowMinimized = false;
 GtkWidget *menuContainer;
 
 #elif defined(_WIN32)
-#define ID_MENU_FIRST 20000;
+#define ID_MENU_FIRST 20000
 bool isWinWindowFullScreen = false;
 DWORD savedStyle;
 DWORD savedStyleX;
 RECT savedRect;
 HMENU windowMenu;
 int windowMenuItemId = ID_MENU_FIRST;
+WNDPROC originalWndProc = nullptr;
 #endif
 
 window::WindowOptions windowProps;
@@ -136,17 +144,31 @@ void windowStateChange(int state) {
             events::dispatch("windowMaximize", nullptr);
             break;
         case WEBVIEW_WINDOW_ACTIVATE:
-            events::dispatch("windowActivate", nullptr);
+            window::focus();
             break;
     }
+}
+
+bool decideNewWindowPolicy(const std::string& url) {
+    switch(windowProps.newWindowPolicy) {
+        case window::NewWindowPolicySystem:
+            return false;
+        case window::NewWindowPolicyBrowser:
+            os::open(url);
+            return true;
+        case window::NewWindowPolicyCustom:
+            events::dispatch("newWindowRequest", url);
+            return true;               
+    }
+    return false;
 }
 
 } // namespace handlers
 
 
 pair<int, int> __getCenterPos(bool useConfigSizes = false) {
-    int x, y = 0;
-    int width, height = 0;
+    int x = 0, y = 0;
+    int width = 0, height = 0;
     if(useConfigSizes) {
         width = windowProps.sizeOptions.width;
         height = windowProps.sizeOptions.height;
@@ -157,8 +179,17 @@ pair<int, int> __getCenterPos(bool useConfigSizes = false) {
         height = opt.height;
     }
     #if defined(__linux__) || defined(__FreeBSD__)
-    GdkRectangle screen;
-    gdk_monitor_get_workarea(gdk_display_get_primary_monitor(gdk_display_get_default()), &screen);
+    GdkRectangle screen = {0};
+	GdkDisplay *display = gdk_display_get_default();
+    if(display){
+        GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
+        if(!monitor) {
+			monitor = gdk_display_get_monitor(display, 0);
+		}
+        if(monitor) {
+			gdk_monitor_get_workarea(monitor, &screen);
+		}
+    }
     x = (screen.width - width) / 2;
     y = (screen.height - height) / 2;
     #elif defined(__APPLE__)
@@ -600,11 +631,12 @@ void __injectScript() {
     }
 }
 
+
 bool __createWindow() {
     savedState = windowProps.useSavedState && __loadSavedWindowProps();
 
     nativeWindow = new webview::webview(windowProps.enableInspector, windowProps.openInspectorOnStartup, 
-        nullptr, windowProps.transparent, windowProps.webviewArgs);
+        nullptr, windowProps.transparent, windowProps.webviewArgs, windowProps.emitDropEvents);
     
     if(nativeWindow->get_init_code() == 1) {
         return false;
@@ -634,6 +666,10 @@ bool __createWindow() {
 );
 
     nativeWindow->setEventHandler(&window::handlers::windowStateChange);
+    nativeWindow->setNewWindowHandler(&window::handlers::decideNewWindowPolicy);
+    nativeWindow->setFileDropHandler([](const vector<string>& droppedPaths) {
+        events::dispatch("filesDropped", droppedPaths);
+    });
 
     if(windowProps.injectGlobals) 
         nativeWindow->init(settings::getGlobalVars() + "var NL_GINJECTED = true;");
@@ -696,14 +732,29 @@ bool __createWindow() {
 
 void _close(int exitCode) {
     if(nativeWindow) {
+        #if defined(__APPLE__)
+        dispatch_sync(dispatch_get_main_queue(), ^{
+		#endif
         if(windowProps.useSavedState) {
             __saveWindowProps();
         }
+        #if defined(_WIN32)
+        if(windowHandle && originalWndProc) {
+            DragAcceptFiles(windowHandle, FALSE);
+            SetWindowLongPtr(windowHandle, GWLP_WNDPROC,
+                             (LONG_PTR)originalWndProc);
+            originalWndProc = nullptr;
+        }
+        #endif
         nativeWindow->terminate(exitCode);
+		#if defined(__APPLE__)
+		});
+		#endif
         #if defined(_WIN32)
         FreeConsole();
         #endif
         delete nativeWindow;
+        nativeWindow = nullptr;
     }
 }
 
@@ -748,6 +799,28 @@ void unmaximize() {
     #elif defined(__APPLE__)
     ((void (*)(id, SEL, id))objc_msgSend)((id) windowHandle,
         "zoom:"_sel, NULL);
+    #endif
+}
+
+void unminimize() {
+    #if defined(__linux__) || defined(__FreeBSD__)
+    gtk_window_present(GTK_WINDOW(windowHandle));
+    #elif defined(_WIN32)
+    ShowWindow(windowHandle, SW_RESTORE);
+    #elif defined(__APPLE__)
+    ((void (*)(id, SEL, id))objc_msgSend)((id) windowHandle,
+        "deminiaturize:"_sel, NULL);
+    #endif
+}
+
+bool isMinimized() {
+    #if defined(__linux__) || defined(__FreeBSD__)
+    return isGtkWindowMinimized;
+    #elif defined(_WIN32)
+    return IsIconic(windowHandle) == 1;
+    #elif defined(__APPLE__)
+    return ((bool (*)(id, SEL, id))objc_msgSend)((id) windowHandle,
+        "isMiniaturized"_sel, NULL);
     #endif
 }
 
@@ -806,6 +879,25 @@ void hide() {
     #endif
 
     window::handlers::windowStateChange(WEBVIEW_WINDOW_HIDE);
+}
+
+void focus() {
+    #if defined(__linux__) || defined(__FreeBSD__)
+    gtk_window_present(GTK_WINDOW(windowHandle));
+    #elif defined(__APPLE__)
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(
+        ((id(*)(id, SEL))objc_msgSend)("NSApplication"_cls, "sharedApplication"_sel),
+        "activateIgnoringOtherApps:"_sel, 1);
+    if(window::isMinimized()) {
+        window::unminimize();
+    }
+    else {
+        ((void (*)(id, SEL, id))objc_msgSend)((id) windowHandle,
+                "makeKeyAndOrderFront:"_sel, NULL);
+    }
+    #elif defined(_WIN32)
+    SetForegroundWindow(windowHandle);
+    #endif
 }
 
 bool isFullScreen() {
@@ -923,6 +1015,79 @@ void setIcon(const string &iconFile) {
     #endif
 }
 
+void setBadge(int count) {
+    if(count < 0) {
+        count = 0;
+    }
+
+    #if defined(__linux__) || defined(__FreeBSD__)
+    (void)count;
+
+    #elif defined(__APPLE__)
+    id app = ((id(*)(id, SEL))objc_msgSend)("NSApplication"_cls,
+                                            "sharedApplication"_sel);
+    id dockTile = ((id(*)(id, SEL))objc_msgSend)(app, "dockTile"_sel);
+    id label = nullptr;
+
+    if(count > 0) {
+        string badge = to_string(count);
+        label = ((id(*)(id, SEL, const char*))objc_msgSend)(
+            "NSString"_cls, "stringWithUTF8String:"_sel, badge.c_str());
+    }
+
+    ((void(*)(id, SEL, id))objc_msgSend)(dockTile, "setBadgeLabel:"_sel, label);
+
+    #elif defined(_WIN32)
+    Microsoft::WRL::ComPtr<ITaskbarList3> taskbar;
+    if(FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr,
+                                    CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(&taskbar))) ||
+        FAILED(taskbar->HrInit()))
+        return;
+
+    if(count == 0) {
+        taskbar->SetOverlayIcon(windowHandle, nullptr, L"");
+        return;
+    }
+
+    string badge = count > 99 ? "99+" : to_string(count);
+
+    GdiplusStartupInput gdiplusStartupInput;
+    ULONG_PTR gdiplusToken;
+    GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, nullptr);
+
+    HICON icon = nullptr;
+    {
+        Bitmap bitmap(32, 32, PixelFormat32bppARGB);
+        Graphics graphics(&bitmap);
+        graphics.SetSmoothingMode(SmoothingModeAntiAlias);
+        graphics.Clear(Color(0, 0, 0, 0));
+
+        SolidBrush badgeBrush(Color(255, 255, 193, 7));
+        graphics.FillEllipse(&badgeBrush, 0, 0, 31, 31);
+
+        FontFamily fontFamily(L"Arial");
+        Font font(&fontFamily, badge.length() > 2 ? 11.0f : 16.0f, FontStyleBold, UnitPixel);
+        SolidBrush textBrush(Color(255, 255, 255, 255));
+        StringFormat format;
+        format.SetAlignment(StringAlignmentCenter);
+        format.SetLineAlignment(StringAlignmentCenter);
+
+        wstring wBadge = helpers::str2wstr(badge);
+        RectF rect(0.0f, badge.length() > 2 ? 1.0f : 0.0f, 32.0f, 31.0f);
+        graphics.DrawString(wBadge.c_str(), -1, &font, rect, &format, &textBrush);
+        bitmap.GetHICON(&icon);
+    }
+
+    taskbar->SetOverlayIcon(windowHandle, icon, L"badge");
+
+    if(icon) {
+        DestroyIcon(icon);
+    }
+    GdiplusShutdown(gdiplusToken);
+    #endif
+}
+
 void move(int x, int y) {
     #if defined(__linux__) || defined(__FreeBSD__)
     gtk_window_move(GTK_WINDOW(windowHandle), x, y);
@@ -941,22 +1106,24 @@ void move(int x, int y) {
 }
 
 void beginDragNative() {
-
-    #if defined(__linux__) || defined(__FreeBSD__)
+	#if defined(__linux__) || defined(__FreeBSD__)
     auto mousePos = computer::getMousePosition();
     gtk_window_begin_move_drag(GTK_WINDOW(windowHandle), 1, mousePos.first, mousePos.second, GDK_CURRENT_TIME);
 
-    #elif defined(_WIN32)
-    ReleaseCapture();
-    SendMessage(windowHandle, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
+	#elif defined(_WIN32)
+    POINT startPos;
+    if (GetCursorPos(&startPos)) {
+        ReleaseCapture();
+        PostMessage(windowHandle, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
+    }
 
-    #elif defined(__APPLE__)
+	#elif defined(__APPLE__)
     ((void (*)(id, SEL, id))objc_msgSend)(windowHandle,
         "performWindowDragWithEvent:"_sel, 
         ((id (*)(id, SEL))objc_msgSend)(windowHandle,
         "currentEvent"_sel)
         );
-    #endif
+	#endif
 }
 
 window::SizeOptions getSize() {
@@ -1101,9 +1268,10 @@ bool snapshot(const string &filename) {
 
     long winId = ((long(*)(id, SEL))objc_msgSend)(windowHandle, "windowNumber"_sel);
     
-CGImageRef imgRef = nil;
+    CGImageRef imgRef = nil;
 
-#if defined(__APPLE__) && MAC_OS_X_VERSION_MIN_REQUIRED >= 120300
+    #if defined(__APPLE__) && MAC_OS_X_VERSION_MIN_REQUIRED >= 120300
+
     // Modern ScreenCaptureKit API (macOS 12.3+)
     __block CGImageRef screenshotImage = nil;
     dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
@@ -1127,10 +1295,10 @@ CGImageRef imgRef = nil;
     dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC));
     imgRef = screenshotImage;
 
-#else
-    // Fallback for macOS < 12.3
-    imgRef = CGWindowListCreateImage(clientRect, kCGWindowListOptionIncludingWindow, winId, kCGWindowImageBoundsIgnoreFraming);
-#endif
+    #else
+        // Fallback for macOS < 12.3
+        imgRef = CGWindowListCreateImage(clientRect, kCGWindowListOptionIncludingWindow, winId, kCGWindowImageBoundsIgnoreFraming);
+    #endif
 
       
     id screenshot =
@@ -1143,7 +1311,6 @@ CGImageRef imgRef = nil;
     , true);
     
     return status;
-   
 
     #elif defined(_WIN32)
     GdiplusStartupInput gdiplusStartupInput;
@@ -1220,7 +1387,7 @@ bool init(const json &windowOptions) {
 
     if(helpers::hasField(windowOptions, "x"))
         windowProps.x = windowOptions["x"].get<int>();
-    
+
     if(helpers::hasField(windowOptions, "useLogicalPixels")) {
         windowProps.useLogicalPixels = windowOptions["useLogicalPixels"].get<bool>();
     }
@@ -1288,6 +1455,18 @@ bool init(const json &windowOptions) {
 
     if(helpers::hasField(windowOptions, "skipTaskbar"))
         windowProps.skipTaskbar = windowOptions["skipTaskbar"].get<bool>();
+
+    if(helpers::hasField(windowOptions, "emitDropEvents"))
+        windowProps.emitDropEvents = windowOptions["emitDropEvents"].get<bool>();
+
+    if(helpers::hasField(windowOptions, "newWindowPolicy")) {
+        string policy = windowOptions["newWindowPolicy"].get<string>();
+        if(policy == "browser")
+            windowProps.newWindowPolicy = window::NewWindowPolicyBrowser;
+        else if(policy == "custom")
+            windowProps.newWindowPolicy = window::NewWindowPolicyCustom;
+            
+    }
 
     if(!__createWindow()) {
         return false;
@@ -1358,30 +1537,14 @@ json minimize(const json &input) {
 
 json unminimize(const json &input) {
     json output;
-    #if defined(__linux__) || defined(__FreeBSD__)
-    gtk_window_present(GTK_WINDOW(windowHandle));
-    #elif defined(_WIN32)
-    ShowWindow(windowHandle, SW_RESTORE);
-    #elif defined(__APPLE__)
-    ((void (*)(id, SEL, id))objc_msgSend)((id) windowHandle,
-        "deminiaturize:"_sel, NULL);
-    #endif
+    window::unminimize();
     output["success"] = true;
     return output;
 }
 
 json isMinimized(const json &input) {
     json output;
-    bool minimized = false;
-    #if defined(__linux__) || defined(__FreeBSD__)
-    minimized = isGtkWindowMinimized;
-    #elif defined(_WIN32)
-    minimized = IsIconic(windowHandle) == 1;
-    #elif defined(__APPLE__)
-    minimized = ((bool (*)(id, SEL, id))objc_msgSend)((id) windowHandle,
-        "isMiniaturized"_sel, NULL);
-    #endif
-    output["returnValue"] = minimized;
+    output["returnValue"] = window::isMinimized();
     output["success"] = true;
     return output;
 }
@@ -1436,17 +1599,7 @@ json isFullScreen(const json &input) {
 
 json focus(const json &input) {
     json output;
-    #if defined(__linux__) || defined(__FreeBSD__)
-    gtk_window_present(GTK_WINDOW(windowHandle));
-    #elif defined(__APPLE__)
-    ((void (*)(id, SEL))objc_msgSend)(
-        ((id(*)(id, SEL))objc_msgSend)("NSApplication"_cls, "sharedApplication"_sel),
-        "activate"_sel);
-    ((void (*)(id, SEL, id))objc_msgSend)((id) windowHandle,
-            "makeKeyAndOrderFront:"_sel, NULL);
-    #elif defined(_WIN32)
-    SetForegroundWindow(windowHandle);
-    #endif
+    window::focus();
     output["success"] = true;
     return output;
 }
@@ -1459,6 +1612,23 @@ json setIcon(const json &input) {
     }
     string icon = input["icon"].get<string>();
     window::setIcon(icon);
+    output["success"] = true;
+    return output;
+}
+
+json setBadge(const json &input) {
+    json output;
+    if(!helpers::hasRequiredFields(input, {"count"}) ||
+        !input["count"].is_number_integer()) {
+        output["error"] = errors::makeMissingArgErrorPayload("count");
+        return output;
+    }
+    int count = input["count"].get<int>();
+    if(count < 0) {
+        output["error"] = errors::makeMissingArgErrorPayload("count");
+        return output;
+    }
+    window::setBadge(count);
     output["success"] = true;
     return output;
 }
@@ -1583,7 +1753,7 @@ json setMainMenu(const json &input) {
 
 json beginDrag(const json &input) {
     json output;
-    
+
     #if defined(_WIN32)
     nativeWindow->dispatch([&]() { beginDragNative(); });
     #elif defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__)
@@ -1601,10 +1771,10 @@ json print(const json &input) {
     void *dlib = nativeWindow->dl();
     webkit_print_operation_new_func webkit_print_operation_new = (webkit_print_operation_new_func)(dlsym(dlib, "webkit_print_operation_new"));
     webkit_print_operation_run_dialog_func webkit_print_operation_run_dialog = (webkit_print_operation_run_dialog_func)(dlsym(dlib, "webkit_print_operation_run_dialog"));
-    
+
     WebKitPrintOperation *printOp = webkit_print_operation_new((WebKitWebView*)(nativeWindow->wv()));
     webkit_print_operation_run_dialog((WebKitPrintOperation*)printOp, GTK_WINDOW(windowHandle));
-    
+
     #elif defined(__APPLE__)
     id sharedPrintInfo = ((id(*)(id, SEL))objc_msgSend)("NSPrintInfo"_cls,
                                             "sharedPrintInfo"_sel);

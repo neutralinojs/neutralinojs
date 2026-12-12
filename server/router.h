@@ -2,11 +2,13 @@
 #define NEU_ROUTER_H
 
 #include <string>
+#include <map>
 
 #include <websocketpp/server.hpp>
 
 #include "lib/json/json.hpp"
 #include "errors.h"
+#include "api/fs/fs.h"
 
 using namespace std;
 using json = nlohmann::json;
@@ -19,6 +21,7 @@ struct Response {
     websocketpp::http::status_code::value status = websocketpp::http::status_code::ok;
     string contentType = "application/octet-stream";
     string data;
+    map<string, string> headers;
 };
 
 struct NativeMessage {
@@ -40,7 +43,7 @@ inline bool operator==(const NativeMessage &lhs, const NativeMessage &rhs) {
 
 router::Response serve(string path);
 router::NativeMessage executeNativeMethod(const router::NativeMessage &request);
-router::Response getAsset(string path, const string &prependData = "");
+router::Response getAsset(string path, const string &prependData = "", const fs::FileReaderOptions &fileReaderOptions = {});
 map<string, router::NativeMethod> getMethodMap();
 errors::StatusCode mountPath(string &path, string &target);
 bool isMounted(const string &path);

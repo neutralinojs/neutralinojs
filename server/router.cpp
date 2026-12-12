@@ -1,6 +1,4 @@
-#include <iostream>
 #include <string>
-#include <fstream>
 #include <regex>
 #include <vector>
 #include <filesystem>
@@ -28,6 +26,7 @@
 #include "api/clipboard/clipboard.h"
 #include "api/res/res.h"
 #include "api/server/server.h"
+#include "api/net/net.h"
 #include "api/custom/custom.h"
 
 
@@ -45,6 +44,7 @@ map<string, router::NativeMethod> methodMap = {
     // Neutralino.app
     {"app.exit", app::controllers::exit},
     {"app.killProcess", app::controllers::killProcess},
+    {"app.getProcessId", app::controllers::getProcessId},
     {"app.getConfig", app::controllers::getConfig},
     {"app.broadcast", app::controllers::broadcast},
     {"app.readProcessInput", app::controllers::readProcessInput},
@@ -67,6 +67,7 @@ map<string, router::NativeMethod> methodMap = {
     {"window.exitFullScreen", window::controllers::exitFullScreen},
     {"window.focus", window::controllers::focus},
     {"window.setIcon", window::controllers::setIcon},
+    {"window.setBadge", window::controllers::setBadge},
     {"window.move", window::controllers::move},
     {"window.beginDrag", window::controllers::beginDrag},
     {"window.center", window::controllers::center},
@@ -84,11 +85,16 @@ map<string, router::NativeMethod> methodMap = {
     {"computer.getKernelInfo", computer::controllers::getKernelInfo},
     {"computer.getOSInfo", computer::controllers::getOSInfo},
     {"computer.getCPUInfo", computer::controllers::getCPUInfo},
+    {"computer.getGPUs", computer::controllers::getGPUs},
     {"computer.getDisplays", computer::controllers::getDisplays},
+    {"computer.getDisks", computer::controllers::getDisks},
     {"computer.getMousePosition", computer::controllers::getMousePosition},
+    {"computer.getHostname", computer::controllers::getHostname},
+    {"computer.getMachineId", computer::controllers::getMachineId},
     {"computer.setMousePosition", computer::controllers::setMousePosition},
     {"computer.setMouseGrabbing", computer::controllers::setMouseGrabbing},
     {"computer.sendKey", computer::controllers::sendKey},
+    {"computer.getNetworkInterfaces", computer::controllers::getNetworkInterfaces},
     // Neutralino.debug
     {"debug.log", debug::controllers::log},
     // Neutralino.filesystem
@@ -105,6 +111,7 @@ map<string, router::NativeMethod> methodMap = {
     {"filesystem.removeWatcher", fs::controllers::removeWatcher},
     {"filesystem.getWatchers", fs::controllers::getWatchers},
     {"filesystem.updateOpenedFile", fs::controllers::updateOpenedFile},
+    {"filesystem.getOpenedFiles", fs::controllers::getOpenedFiles},
     {"filesystem.getOpenedFileInfo", fs::controllers::getOpenedFileInfo},
     {"filesystem.readDirectory", fs::controllers::readDirectory},
     {"filesystem.copy", fs::controllers::copy},
@@ -118,13 +125,18 @@ map<string, router::NativeMethod> methodMap = {
     {"filesystem.getJoinedPath", fs::controllers::getJoinedPath},
     {"filesystem.getNormalizedPath", fs::controllers::getNormalizedPath},
     {"filesystem.getUnnormalizedPath", fs::controllers::getUnnormalizedPath},
+    {"filesystem.access", fs::controllers::access},
+    {"filesystem.chmod", fs::controllers::chmod},
+    {"filesystem.chown", fs::controllers::chown},
     // Neutralino.os
     {"os.execCommand", os::controllers::execCommand},
     {"os.spawnProcess", os::controllers::spawnProcess},
     {"os.updateSpawnedProcess", os::controllers::updateSpawnedProcess},
     {"os.getSpawnedProcesses", os::controllers::getSpawnedProcesses},
     {"os.getEnv", os::controllers::getEnv},
+    {"os.setEnv", os::controllers::setEnv},
     {"os.getEnvs", os::controllers::getEnvs},
+    {"os.getLocaleInfo", os::controllers::getLocaleInfo},
     {"os.showOpenDialog", os::controllers::showOpenDialog},
     {"os.showFolderDialog", os::controllers::showFolderDialog},
     {"os.showSaveDialog", os::controllers::showSaveDialog},
@@ -133,6 +145,7 @@ map<string, router::NativeMethod> methodMap = {
     {"os.setTray", os::controllers::setTray},
     {"os.open", os::controllers::open},
     {"os.getPath", os::controllers::getPath},
+    {"os.trashItem", os::controllers::trashItem},
     // Neutralino.storage
     {"storage.setData", storage::controllers::setData},
     {"storage.getData", storage::controllers::getData},
@@ -165,6 +178,8 @@ map<string, router::NativeMethod> methodMap = {
     {"server.mount", server::controllers::mount},
     {"server.unmount", server::controllers::unmount},
     {"server.getMounts", server::controllers::getMounts},
+    // Neutralino.net
+    {"net.request", net::controllers::request},
     // Neutralino.custom
     {"custom.getMethods", custom::controllers::getMethods},
     // {"custom.add", custom::controllers::add} // Sample custom method
@@ -285,14 +300,14 @@ map<string, string> getMounts() {
     return mountedPaths;
 }
 
-router::Response getAsset(string path, const string &prependData) {
+router::Response getAsset(string path, const string &prependData, const fs::FileReaderOptions &fileReaderOptions) {
     router::Response response;
     vector<string> split = helpers::split(path, '.');
 
     if(split.size() < 2) {
         if(path.back() != '/')
             path += "/";
-        return getAsset(path + "index.html", prependData);
+        return getAsset(path + "index.html", prependData, fileReaderOptions);
     }
 
     string extension = split[split.size() - 1];
@@ -361,7 +376,7 @@ router::Response getAsset(string path, const string &prependData) {
         for(const auto& [mountedPath, mountTarget] : mountedPaths) {
             if(pathname.find(mountedPath) == 0) {
                 string adjustedPath = mountTarget + "/" + pathname.substr(mountedPath.length());
-                fileReaderResult = fs::readFile(adjustedPath);
+                fileReaderResult = fs::readFile(adjustedPath, fileReaderOptions);
                 foundMountedPath = true;
                 break;
             }
@@ -369,7 +384,7 @@ router::Response getAsset(string path, const string &prependData) {
     }
 
     if(!foundMountedPath) {
-        fileReaderResult = resources::getFile(path);
+        fileReaderResult = resources::getFile(path, fileReaderOptions);
     }
     
     if(fileReaderResult.status != errors::NE_ST_OK) {
@@ -383,7 +398,7 @@ router::Response getAsset(string path, const string &prependData) {
             else {
                 newPath = settings::getNavigationUrl();
             }
-            if(newPath != path) return getAsset(newPath, prependData);
+            if(newPath != path) return getAsset(newPath, prependData, fileReaderOptions);
         }
     }
     response.data = fileReaderResult.data;
@@ -393,7 +408,26 @@ router::Response getAsset(string path, const string &prependData) {
         response.status = websocketpp::http::status_code::not_found;
         debug::log(debug::LogTypeError, errors::makeErrorMsg(errors::NE_RS_UNBLDRE, path));
     }
-    else if(prependData != "") {
+    else if(fileReaderOptions.pos > -1) {
+        if(fileReaderOptions.pos >= fileReaderResult.size) {
+            response.status = websocketpp::http::status_code::request_range_not_satisfiable;
+            response.data = "";
+            response.headers["Accept-Ranges"] = "bytes";
+            response.headers["Content-Range"] = "bytes */" + to_string(fileReaderResult.size);
+            response.headers["Content-Length"] = "0";
+        }
+        else {
+            long long bytesRead = response.data.size();
+            long long end = fileReaderOptions.pos + bytesRead - 1;
+            response.status = websocketpp::http::status_code::partial_content;
+            response.headers["Accept-Ranges"] = "bytes";
+            response.headers["Content-Range"] = "bytes " + to_string(fileReaderOptions.pos) +
+                "-" + to_string(end) + "/" + to_string(fileReaderResult.size);
+            response.headers["Content-Length"] = to_string(bytesRead);
+        }
+    }
+    
+	if(prependData != "") {
         response.data = prependData + response.data;
     }
 
@@ -401,10 +435,11 @@ router::Response getAsset(string path, const string &prependData) {
     if(mimeTypes.find(extension) != mimeTypes.end()) {
         response.contentType = mimeTypes[extension];
     }
+	
     return response;
 }
 
-router::Response serve(string path) {
+router::Response serve(string path, const fs::FileReaderOptions &fileReaderOptions) {
     char *originalPath = (char *) path.c_str();
     char *decodedPath = new char[strlen(originalPath) + 1];
     helpers::urldecode(decodedPath, originalPath);
@@ -418,7 +453,7 @@ router::Response serve(string path) {
     bool isGlobalsRequest = regex_match(path, regex(".*__neutralino_globals.js$"));
 
     if(isClientLibrary) {
-        return getAsset(path, settings::getGlobalVars());
+        return getAsset(path, settings::getGlobalVars(), fileReaderOptions);
     }
     else if(isGlobalsRequest) {
         return router::Response {
@@ -428,7 +463,7 @@ router::Response serve(string path) {
         };
     }
     else {
-        return getAsset(path);
+        return getAsset(path, "", fileReaderOptions);
     }
 }
 
