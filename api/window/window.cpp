@@ -1118,11 +1118,11 @@ void beginDragNative() {
     }
 
 	#elif defined(__APPLE__)
-    ((void (*)(id, SEL, id))objc_msgSend)(windowHandle,
-        "performWindowDragWithEvent:"_sel, 
-        ((id (*)(id, SEL))objc_msgSend)(windowHandle,
-        "currentEvent"_sel)
-        );
+	id nsApp = ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("NSApplication"), "sharedApplication"_sel);
+	id currentEvent = ((id (*)(id, SEL))objc_msgSend)(nsApp, "currentEvent"_sel);
+	if (currentEvent) {
+	    ((void (*)(id, SEL, id))objc_msgSend)(windowHandle, "performWindowDragWithEvent:"_sel, currentEvent);
+	}
 	#endif
 }
 
@@ -1754,9 +1754,9 @@ json setMainMenu(const json &input) {
 json beginDrag(const json &input) {
     json output;
 
-    #if defined(_WIN32)
+    #if defined(_WIN32) || defined(__APPLE__)
     nativeWindow->dispatch([&]() { beginDragNative(); });
-    #elif defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__)
+    #elif defined(__linux__) || defined(__FreeBSD__)
     window::beginDragNative();
     #endif
 
