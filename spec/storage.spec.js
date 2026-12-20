@@ -189,6 +189,79 @@ describe('storage.spec: storage namespace tests', () => {
             assert.strictEqual(keys.length, 9);
             assert.ok(keys.includes('key_1'));
             assert.ok(keys.includes('key_2'));
-        });     
+        });
+    });
+
+    describe('storage.removeData', () => {
+
+        it('removes an existing storage record', async () => {
+            runner.run(`
+                let key = 'remove_data_test';
+
+                await Neutralino.storage.setData(key, 'test_value');
+                await Neutralino.storage.removeData(key);
+
+                try {
+                    await Neutralino.storage.getData(key);
+                    await __close('record still exists');
+                }
+                catch(err) {
+                    await __close(err.code);
+                }
+            `);
+
+            assert.strictEqual(runner.getOutput(), 'NE_ST_NOSTKEX');
+        });
+
+        it('throws an error for invalid keys', async () => {
+            runner.run(`
+                try {
+                    await Neutralino.storage.removeData('/invalid/');
+                    await __close('unexpected success');
+                }
+                catch(err) {
+                    await __close(err.code);
+                }
+            `);
+
+            assert.strictEqual(runner.getOutput(), 'NE_ST_INVSTKY');
+        });
+
+        it('throws an error for nonexistent keys', async () => {
+            runner.run(`
+                let key = 'remove_missing_test';
+
+                await Neutralino.storage.setData(key, 'value');
+                await Neutralino.storage.removeData(key);
+
+                try {
+                    await Neutralino.storage.removeData(key);
+                    await __close('unexpected success');
+                }
+                catch(err) {
+                    await __close(err.code);
+                }
+            `);
+
+            assert.strictEqual(runner.getOutput(), 'NE_ST_STKEYRE');
+        });
+
+        it('preserves unrelated storage records', async () => {
+            runner.run(`
+                await Neutralino.storage.setData('remove_test_key1', 'value1');
+                await Neutralino.storage.setData('remove_test_key2', 'value2');
+
+                await Neutralino.storage.removeData('remove_test_key1');
+
+                let value = await Neutralino.storage.getData('remove_test_key2');
+
+                await Neutralino.storage.removeData('remove_test_key2');
+
+                await __close(value);
+            `);
+
+            assert.strictEqual(runner.getOutput(), 'value2');
+        });
+
     });
 });
