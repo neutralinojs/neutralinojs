@@ -916,6 +916,22 @@ describe('filesystem.spec: filesystem namespace tests', () => {
     });
 
     describe('filesystem.getStats', () => {
+        it('preserves Windows file creation time to the millisecond', function() {
+            if(process.platform !== 'win32') {
+                this.skip();
+            }
+            runner.run(`
+                const path = NL_PATH + '/.tmp/creation-time.txt';
+                await Neutralino.filesystem.writeFile(path, 'test');
+                const { createdAt } = await Neutralino.filesystem.getStats(path);
+                await __close(JSON.stringify(createdAt));
+            `);
+            // getOutput() removes the test directory, so read the timestamp first.
+            const { birthtimeNs } = require('fs').statSync('../bin/.tmp/creation-time.txt', { bigint: true });
+            const createdAt = JSON.parse(runner.getOutput());
+            assert.strictEqual(createdAt, Number(birthtimeNs / 1000000n));
+        });
+
         it('returns file stats', async () => {
             runner.run(`
                 let stats = await Neutralino.filesystem.getStats(NL_PATH);
