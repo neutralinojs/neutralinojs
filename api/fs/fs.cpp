@@ -22,7 +22,7 @@
 #include <winbase.h>
 #include <io.h>
 
-#define NEU_WINDOWS_TICK 10000000
+#define NEU_WINDOWS_TICKS_PER_MS 10000
 #define NEU_SEC_TO_UNIX_EPOCH 11644473600LL
 #endif
 
@@ -125,7 +125,7 @@ void __readStream(const OpenedFileEvent &evt, ifstream *reader) {
 #if defined(_WIN32)
 // From: https://stackoverflow.com/a/6161842/3565513
 long long __winTickToUnixMS(long long windowsTicks) {
-    return (windowsTicks / NEU_WINDOWS_TICK - NEU_SEC_TO_UNIX_EPOCH) * 1000;
+    return windowsTicks / NEU_WINDOWS_TICKS_PER_MS - NEU_SEC_TO_UNIX_EPOCH * 1000;
 }
 #endif
 
