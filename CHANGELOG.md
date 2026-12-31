@@ -6,6 +6,9 @@ rename `Unreleased` topic with the new version tag. Finally, create a new `Unrel
 
 ## Unreleased
 
+### Bugfixes/improvements
+- Fix a memory leak and invalid watcher entries when `filesystem.createWatcher` fails.
+
 ## v6.11.0
 
 ### Config: fallback modes
