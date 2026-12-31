@@ -943,28 +943,6 @@ describe('filesystem.spec: filesystem namespace tests', () => {
             assert.equal(runner.getOutput(), 'NE_FS_NOPATHE');
         });
 
-        
-        it('creates a watcher for a path that failed earlier', async () => {
-            runner.run(`
-                let dir = NL_PATH + '/.tmp/late-dir';
-                try {
-                    await Neutralino.filesystem.createWatcher(dir);
-                }
-                catch(err) {
-                    // expected: the directory doesn't exist yet
-                }
-                await Neutralino.filesystem.createDirectory(dir);
-                try {
-                    let watcherId = await Neutralino.filesystem.createWatcher(dir);
-                    await __close(watcherId > 0 ? 'done' : 'invalid-id');
-                }
-                catch(err) {
-                    await __close(err.code);
-                }
-            `);
-            assert.equal(runner.getOutput(), 'done');
-        });
-
         it('returns updated modifiedAt after file modification', async () => {
             runner.run(`
                 await Neutralino.filesystem.writeFile(NL_PATH + '/.tmp/test-file.txt', 'Hello World');
@@ -1062,6 +1040,27 @@ describe('filesystem.spec: filesystem namespace tests', () => {
             `);
             assert.equal(runner.getOutput(), 'NE_FS_UNLCWAT');
         });    
+
+        it('creates a watcher for a path that failed earlier', async () => {
+            runner.run(`
+                let dir = NL_PATH + '/.tmp/late-dir';
+                try {
+                    await Neutralino.filesystem.createWatcher(dir);
+                }
+                catch(err) {
+                    // expected: the directory doesn't exist yet
+                }
+                await Neutralino.filesystem.createDirectory(dir);
+                try {
+                    let watcherId = await Neutralino.filesystem.createWatcher(dir);
+                    await __close(watcherId > 0 ? 'done' : 'invalid-id');
+                }
+                catch(err) {
+                    await __close(err.code);
+                }
+            `);
+            assert.equal(runner.getOutput(), 'done');
+        });
     });
 
     describe('filesystem.removeWatcher', () => {
