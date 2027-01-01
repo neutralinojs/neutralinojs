@@ -57,12 +57,14 @@ std::vector<GPU> getAllGPUs() {
   }
 
   io_registry_entry_t device = IO_OBJECT_NULL;
+  int i = 0;
   while((device = IOIteratorNext(iterator)) != IO_OBJECT_NULL) {
     GPU gpu;
     char buffer[10];
     int vendor_id = cfprop_to_number(device, CFSTR("vendor-id"));
     int device_id = cfprop_to_number(device, CFSTR("device-id"));
   
+    gpu._id = i++;
     std::snprintf(buffer, sizeof(buffer), "0x%04X", vendor_id);
     gpu._vendor_id = buffer;
     std::snprintf(buffer, sizeof(buffer), "0x%04X", device_id);
