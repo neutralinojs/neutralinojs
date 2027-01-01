@@ -733,7 +733,7 @@ bool __createWindow() {
 void _close(int exitCode) {
     if(nativeWindow) {
         #if defined(__APPLE__)
-        dispatch_sync(dispatch_get_main_queue(), ^{
+        helpers::darwinRunOnMainThread(^{
 		#endif
         if(windowProps.useSavedState) {
             __saveWindowProps();
