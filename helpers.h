@@ -15,6 +15,10 @@
 #define FS_CONVWSTRN(S) helpers::normalizePath(helpers::wstr2str(S.wstring()))
 #endif
 
+#if defined(__APPLE__)
+#include <dispatch/dispatch.h>
+#endif
+
 #include "lib/json/json.hpp"
 
 #include "settings.h"
@@ -44,6 +48,10 @@ string trimRight(string &str);
 wstring str2wstr(const string &str);
 string wstr2str(const wstring &str);
 string wcstr2str(const wchar_t* wstr);
+#endif
+
+#if defined(__APPLE__)
+void darwinRunOnMainThread(dispatch_block_t block);
 #endif
 
 bool globalMatch(const string &value, const string &pattern);

@@ -17,6 +17,11 @@
 #include <windows.h>
 #endif
 
+#if defined(__APPLE__)
+#include <dispatch/dispatch.h>
+#include <pthread.h>
+#endif
+
 using namespace std;
 using json = nlohmann::json;
 
@@ -289,5 +294,16 @@ vector<string> tokenizeCommand(const string &command) {
     flushToken();
     return tokens;
 }
+
+#if defined(__APPLE__)
+void darwinRunOnMainThread(dispatch_block_t block) {
+    if(pthread_main_np() != 0) {
+        block();
+    } 
+    else {
+        dispatch_sync(dispatch_get_main_queue(), block);
+    }
+}
+#endif
 
 } // namespace helpers

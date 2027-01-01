@@ -119,6 +119,9 @@ bool isTrayInitialized() {
 }
 
 void cleanupTray() {
+    #if defined(__APPLE__)
+    helpers::darwinRunOnMainThread(^{
+    #endif
     if(!os::isTrayInitialized()) return;
         tray_exit();
         trayInitialized = false;
@@ -135,6 +138,9 @@ void cleanupTray() {
     #elif defined(__linux__) || defined(__FreeBSD__)
     delete[] tray.icon;
     tray.icon = nullptr;
+    #endif
+    #if defined(__APPLE__)
+    });
     #endif
 }
 
