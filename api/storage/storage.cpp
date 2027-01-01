@@ -16,7 +16,6 @@
 
 #define NEU_STORAGE_DIR "/.storage"
 #define NEU_STORAGE_EXT ".neustorage"
-#define NEU_STORAGE_EXT_REGEX ".*neustorage$"
 #define NEU_STORAGE_KEY_REGEX "^[a-zA-Z-_0-9]{1,50}$"
 
 using namespace std;
@@ -44,6 +43,19 @@ json __validateStorageBucket(const string &key) {
     json output;
     output["error"] = errors::makeErrorPayload(errors::NE_ST_INVSTKY, string(NEU_STORAGE_KEY_REGEX));
     return output;
+}
+
+// Strip a literal ".neustorage" suffix. The extension is not a regex: an
+// unescaped '.' would also consume the character before "neustorage".
+string storageKeyFromFilename(const string &filename) {
+    const string ext = NEU_STORAGE_EXT;
+    if(filename.size() <= ext.size()) {
+        return "";
+    }
+    if(filename.compare(filename.size() - ext.size(), ext.size(), ext) != 0) {
+        return "";
+    }
+    return filename.substr(0, filename.size() - ext.size());
 }
 
 json __removeStorageBucket(const string &key) {
@@ -142,8 +154,12 @@ json getKeys(const json &input) {
     }
 
     for(const fs::DirReaderEntry &entry: dirResult.entries) {
-        if(entry.type == fs::EntryTypeFile && regex_match(entry.name, regex(NEU_STORAGE_EXT_REGEX))) {
-            output["returnValue"].push_back(regex_replace(entry.name, regex(NEU_STORAGE_EXT), ""));
+        if(entry.type != fs::EntryTypeFile) {
+            continue;
+        }
+        string key = storageKeyFromFilename(entry.name);
+        if(!key.empty()) {
+            output["returnValue"].push_back(key);
         }
     }
     output["success"] = true;
