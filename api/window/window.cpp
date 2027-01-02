@@ -725,6 +725,9 @@ bool __createWindow() {
     if(windowProps.skipTaskbar)
         window::setSkipTaskbar(true);
 
+    if(windowProps.scale)
+        window::setScale(windowProps.scale);
+
     nativeWindow->navigate(windowProps.url);
 
     return true;
@@ -1380,6 +1383,30 @@ void setMainMenu(const json &menu) {
     #endif
 }
 
+void setScale(double scale) {
+    #if defined(__linux__) || defined(__FreeBSD__)
+    void *dlib = nativeWindow->dl();
+    webkit_web_view_set_zoom_level_func webkit_web_view_set_zoom_level = (webkit_web_view_set_zoom_level_func)(dlsym(dlib, "webkit_web_view_set_zoom_level"));
+    webkit_web_view_set_zoom_level((WebKitWebView*)(nativeWindow->wv()), scale);
+    #elif defined(__APPLE__)
+
+    #elif defined(_WIN32)
+
+    #endif
+}
+
+double getScale() {
+    #if defined(__linux__) || defined(__FreeBSD__)
+    void *dlib = nativeWindow->dl();
+    webkit_web_view_get_zoom_level_func webkit_web_view_get_zoom_level = (webkit_web_view_get_zoom_level_func)(dlsym(dlib, "webkit_web_view_get_zoom_level"));
+    return webkit_web_view_get_zoom_level((WebKitWebView*)(nativeWindow->wv()));
+    #elif defined(__APPLE__)
+    return 0;
+    #elif defined(_WIN32)
+    return 0;
+    #endif
+}
+
 bool init(const json &windowOptions) {
     json output;
 
@@ -1467,6 +1494,9 @@ bool init(const json &windowOptions) {
             windowProps.newWindowPolicy = window::NewWindowPolicyCustom;
             
     }
+
+    if(helpers::hasField(windowOptions, "scale"))
+        windowProps.scale = windowOptions["scale"].get<double>();
 
     if(!__createWindow()) {
         return false;
@@ -1789,6 +1819,28 @@ json print(const json &input) {
     });
 
     #endif
+    output["success"] = true;
+    return output;
+}
+
+json setScale(const json &input) {
+    json output;
+    if (!helpers::hasRequiredFields(input, {"scale"})) {
+        output["error"] = errors::makeMissingArgErrorPayload("scale");
+        return output;
+    }
+
+    double scale = input["scale"].get<double>();
+    window::setScale(scale);
+
+    output["success"] = true;
+    return output;
+}
+
+json getScale(const json &input) {
+    json output;
+    output["returnValue"] = window::getScale();
+
     output["success"] = true;
     return output;
 }

@@ -66,7 +66,8 @@
             "injectGlobals": false,
             "injectClientLibrary": false,
             "emitDropEvents": false,
-            "newWindowPolicy": "custom"
+            "newWindowPolicy": "custom",
+            "scale": 1
         },
         "browser": {
             "globalVariables": {

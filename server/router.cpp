@@ -79,6 +79,8 @@ map<string, router::NativeMethod> methodMap = {
     {"window.snapshot", window::controllers::snapshot},
     {"window.setMainMenu", window::controllers::setMainMenu},
     {"window.print", window::controllers::print},
+    {"window.setScale", window::controllers::setScale},
+    {"window.getScale", window::controllers::getScale},
     // Neutralino.computer
     {"computer.getMemoryInfo", computer::controllers::getMemoryInfo},
     {"computer.getArch", computer::controllers::getArch},
