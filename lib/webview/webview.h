@@ -1148,6 +1148,10 @@ public:
     return (void *)m_webview;
   }
 
+  void *wv_controller() {
+    return (void *)m_controller;
+  }
+
 private:
   LPWSTR to_lpwstr(const std::string s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, NULL, 0);
@@ -1432,6 +1436,7 @@ public:
   }
   void *window() { return (void *)m_window; }
   void *wv() { return (void *)m_browser->wv(); }
+  void *wv_controller() { return (void *)m_browser->wv_controller(); }
   void terminate(int exitCode = 0) {
 
     // event to wait for window close completion
@@ -1458,6 +1463,10 @@ public:
     OleUninitialize();
   }
   void dispatch(dispatch_fn_t f) {
+    if(GetCurrentThreadId() == m_main_thread) {
+        f();
+        return;
+    }
     PostThreadMessage(m_main_thread, WM_APP, 0, (LPARAM) new dispatch_fn_t(f));
   }
 

@@ -2,6 +2,8 @@
 #include <iostream>
 #include <filesystem>
 #include <regex>
+#include <future>
+#include <memory>
 
 #if defined(__linux__) || defined(__FreeBSD__)
 #include <type_traits>
@@ -1391,7 +1393,10 @@ void setScale(double scale) {
     #elif defined(__APPLE__)
     ((void(*)(id, SEL, double))objc_msgSend)((id)nativeWindow->wv(), "setPageZoom:"_sel, scale);
     #elif defined(_WIN32)
-
+    nativeWindow->dispatch([=]() {
+        ICoreWebView2Controller *controller = (ICoreWebView2Controller*)nativeWindow->wv_controller();
+        controller->put_ZoomFactor(scale);
+    });
     #endif
 }
 
@@ -1403,7 +1408,17 @@ double getScale() {
     #elif defined(__APPLE__)
     return ((double(*)(id, SEL))objc_msgSend)((id)nativeWindow->wv(), "pageZoom"_sel);
     #elif defined(_WIN32)
-    return 0;
+    auto prm = make_shared<promise<double>>();
+    future<double> ftr = prm->get_future();
+
+    nativeWindow->dispatch([prm]() {
+        double scale = 1;
+        ICoreWebView2Controller *controller = (ICoreWebView2Controller*)nativeWindow->wv_controller();
+        controller->get_ZoomFactor(&scale);
+        prm->set_value(scale);
+    });
+
+    return ftr.get();
     #endif
 }
 
