@@ -39,6 +39,8 @@
 #include <windows.h>
 #include <gdiplus.h>
 #include <winuser.h>
+#include <powrprof.h>
+#pragma comment(lib, "Powrprof.lib")
 #pragma comment(lib, "Gdiplus.lib")
 #pragma comment(lib, "WebView2LoaderStatic.lib")
 #include "webview2.h"
@@ -87,6 +89,7 @@ RECT savedRect;
 HMENU windowMenu;
 int windowMenuItemId = ID_MENU_FIRST;
 WNDPROC originalWndProc = nullptr;
+HPOWERNOTIFY powerNotifyHandle = nullptr;
 #endif
 
 window::WindowOptions windowProps;
@@ -262,6 +265,27 @@ bool __getEncoderClsid(const WCHAR *format, CLSID *pClsid) {
     free(pImageCodecInfo);
     return false;
 }
+
+void __registerPowerNotifyListener() {
+    DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS params = {};
+    params.Callback = [](PVOID, ULONG type, PVOID) -> ULONG {
+        if(type == PBT_APMSUSPEND || type == PBT_APMRESUMEAUTOMATIC) {
+            string eventName = type == PBT_APMSUSPEND ? "systemSleep" : "systemWakeup";
+            string js = "window.dispatchEvent(new CustomEvent('" + eventName  + "'));";
+            ICoreWebView2 *webview = (ICoreWebView2*)nativeWindow->wv();
+            nativeWindow->dispatch([=] {
+                webview->ExecuteScript(helpers::str2wstr(js).c_str(), nullptr);
+            });
+        }
+        return 0;
+    };
+    PowerRegisterSuspendResumeNotification(DEVICE_NOTIFY_CALLBACK, &params, &powerNotifyHandle);
+}
+
+void __unRegisterPowerNotifyListener(){
+    PowerUnregisterSuspendResumeNotification(powerNotifyHandle);
+}
+
 #endif
 
 double __getScaleFactor() {
@@ -756,6 +780,7 @@ void _close(int exitCode) {
 		});
 		#endif
         #if defined(_WIN32)
+        __unRegisterPowerNotifyListener();
         FreeConsole();
         #endif
         delete nativeWindow;
@@ -1516,6 +1541,10 @@ bool init(const json &windowOptions) {
     if(!__createWindow()) {
         return false;
     }
+
+    #if defined(_WIN32)
+    __registerPowerNotifyListener();
+    #endif
 
     nativeWindow->run();
     return true;
