@@ -12,6 +12,7 @@
 
 #include "lib/json/json.hpp"
 #include "settings.h"
+#include "chrome.h"
 #include "helpers.h"
 #include "errors.h"
 #include "server/neuserver.h"
@@ -36,6 +37,9 @@ void exit(int code) {
     if(settings::getMode() == settings::AppModeWindow) {
         os::cleanupTray();
         window::_close(code);
+    }
+    if(settings::getMode() == settings::AppModeChrome) {
+        chrome::exit(code);
     }
     else {
         std::exit(code);
