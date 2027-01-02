@@ -78,6 +78,7 @@ struct WindowOptions {
     int x = 0;
     int y = 0;
     window::NewWindowPolicy newWindowPolicy = window::NewWindowPolicySystem;
+    double scale;
 };
 
 struct WindowMenuItem {
@@ -99,6 +100,8 @@ using WebKitPrintOperationResponse = struct _WebKitPrintOperationResponse;
 
 using webkit_print_operation_new_func = add_pointer<WebKitPrintOperation*(WebKitWebView*)>::type;
 using webkit_print_operation_run_dialog_func = add_pointer<WebKitPrintOperationResponse*(WebKitPrintOperation*, GtkWindow*)>::type; 
+using webkit_web_view_set_zoom_level_func = add_pointer<void*(WebKitWebView*, double)>::type;
+using webkit_web_view_get_zoom_level_func = add_pointer<double(WebKitWebView*)>::type;
 
 #endif
 
@@ -135,6 +138,8 @@ void setBorderless(bool borderless);
 void setSkipTaskbar(bool skip);
 bool snapshot(const string &filename);
 void setMainMenu(const json &menu);
+void setScale(double scale);
+double getScale();
 NEU_W_HANDLE getHandle();
 bool init(const json &windowOptions);
 NEU_W_HANDLE getHandle();
@@ -173,6 +178,8 @@ json snapshot(const json &input);
 json setMainMenu(const json &input);
 json beginDrag(const json& input);
 json print(const json &input);
+json setScale(const json &input);
+json getScale(const json &input);
 
 } // namespace controllers
 
