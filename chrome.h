@@ -12,6 +12,7 @@ using json = nlohmann::json;
 namespace chrome {
 
 bool init(const json &input);
+void exit(int code);
 
 } // namesapce chrome
 

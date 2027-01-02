@@ -18,6 +18,8 @@ using json = nlohmann::json;
 
 namespace chrome {
 
+int chromeVid = 0;
+
 string __getDefaultChromeArgs() {
     return "--disable-background-networking "
     "--disable-background-timer-throttling "
@@ -122,11 +124,15 @@ bool init(const json &input) {
         chromeCmd += " " + input["args"].get<string>();
     }
 
-    os::ChildProcessOptions processOptions;
-    processOptions.background = true;
+    auto process = os::spawnProcess(chromeCmd, {});
+    chromeVid = process.first;
     
-    os::execCommand(chromeCmd, processOptions);
     return true;
+}
+
+void exit(int code) {
+    os::updateSpawnedProcess({chromeVid, "exit"});
+    std::exit(code);
 }
 
 } // namespace chrome
