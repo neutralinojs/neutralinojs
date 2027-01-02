@@ -1389,7 +1389,7 @@ void setScale(double scale) {
     webkit_web_view_set_zoom_level_func webkit_web_view_set_zoom_level = (webkit_web_view_set_zoom_level_func)(dlsym(dlib, "webkit_web_view_set_zoom_level"));
     webkit_web_view_set_zoom_level((WebKitWebView*)(nativeWindow->wv()), scale);
     #elif defined(__APPLE__)
-
+    ((void(*)(id, SEL, double))objc_msgSend)((id)nativeWindow->wv(), "setPageZoom:"_sel, scale);
     #elif defined(_WIN32)
 
     #endif
@@ -1401,7 +1401,7 @@ double getScale() {
     webkit_web_view_get_zoom_level_func webkit_web_view_get_zoom_level = (webkit_web_view_get_zoom_level_func)(dlsym(dlib, "webkit_web_view_get_zoom_level"));
     return webkit_web_view_get_zoom_level((WebKitWebView*)(nativeWindow->wv()));
     #elif defined(__APPLE__)
-    return 0;
+    return ((double(*)(id, SEL))objc_msgSend)((id)nativeWindow->wv(), "pageZoom"_sel);
     #elif defined(_WIN32)
     return 0;
     #endif
